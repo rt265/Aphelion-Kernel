@@ -29,6 +29,7 @@ void LZ4_resetStreamHC(LZ4_streamHC_t *stream, int compressionLevel)
 {
 	lz4_v110_resetStreamHC((lz4_v110_streamHC_t *)stream, compressionLevel);
 }
+EXPORT_SYMBOL(LZ4_resetStreamHC);
 
 int LZ4_loadDictHC(LZ4_streamHC_t *stream, const char *dictionary, int dictSize)
 {
