@@ -12,40 +12,42 @@
 #define LZ4_memcpy(dst, src, size) __builtin_memcpy((dst), (src), (size))
 #define LZ4_memmove(dst, src, size) __builtin_memmove((dst), (src), (size))
 #define LZ4_memset(dst, value, size) memset((dst), (value), (size))
+/* Upstream spells it __attribute__((noinline)), which the kernel macro breaks. */
+#define LZ4_FORCE_NOINLINE static noinline
 
-#define LZ4_stream_t lz4_v110_stream_t
-#define LZ4_stream_t_internal lz4_v110_stream_t_internal
-#define LZ4_streamDecode_t lz4_v110_streamDecode_t
-#define LZ4_streamDecode_t_internal lz4_v110_streamDecode_t_internal
-#define LZ4_streamHC_t lz4_v110_streamHC_t
-#define LZ4HC_CCtx_internal lz4_v110_C_CCtx_internal
+#define LZ4_stream_t lz4_v111_stream_t
+#define LZ4_stream_t_internal lz4_v111_stream_t_internal
+#define LZ4_streamDecode_t lz4_v111_streamDecode_t
+#define LZ4_streamDecode_t_internal lz4_v111_streamDecode_t_internal
+#define LZ4_streamHC_t lz4_v111_streamHC_t
+#define LZ4HC_CCtx_internal lz4_v111_C_CCtx_internal
 
-#define LZ4_compress_fast_extState lz4_v110_compress_fast_extState
-#define LZ4_compress_fast lz4_v110_compress_fast
-#define LZ4_compress_default lz4_v110_compress_default
-#define LZ4_compress_destSize_extState lz4_v110_compress_destSize_extState
-#define LZ4_compress_destSize lz4_v110_compress_destSize
-#define LZ4_resetStream lz4_v110_resetStream
-#define LZ4_compress_forceExtDict lz4_v110_compress_forceExtDict
-#define LZ4_decompress_safe_forceExtDict lz4_v110_decompress_safe_forceExtDict
-#define LZ4_decompress_safe_partial_forceExtDict lz4_v110_decompress_safe_partial_forceExtDict
-#define LZ4_loadDict lz4_v110_loadDict
-#define LZ4_saveDict lz4_v110_saveDict
-#define LZ4_compress_fast_continue lz4_v110_compress_fast_continue
-#define LZ4_decompress_safe lz4_v110_decompress_safe
-#define LZ4_decompress_safe_partial lz4_v110_decompress_safe_partial
-#define LZ4_decompress_fast lz4_v110_decompress_fast
-#define LZ4_setStreamDecode lz4_v110_setStreamDecode
-#define LZ4_decompress_safe_continue lz4_v110_decompress_safe_continue
-#define LZ4_decompress_fast_continue lz4_v110_decompress_fast_continue
-#define LZ4_decompress_safe_usingDict lz4_v110_decompress_safe_usingDict
-#define LZ4_decompress_fast_usingDict lz4_v110_decompress_fast_usingDict
-#define LZ4_compressBound lz4_v110_compressBound
-#define LZ4_compress_HC_extStateHC lz4_v110_compress_HC_extStateHC
-#define LZ4_compress_HC_extStateHC_fastReset lz4_v110_compress_HC_extStateHC_fastReset
-#define LZ4_resetStreamHC lz4_v110_resetStreamHC
-#define LZ4_loadDictHC lz4_v110_loadDictHC
-#define LZ4_compress_HC_continue lz4_v110_compress_HC_continue
-#define LZ4_saveDictHC lz4_v110_saveDictHC
+#define LZ4_compress_fast_extState lz4_v111_compress_fast_extState
+#define LZ4_compress_fast lz4_v111_compress_fast
+#define LZ4_compress_default lz4_v111_compress_default
+#define LZ4_compress_destSize_extState lz4_v111_compress_destSize_extState
+#define LZ4_compress_destSize lz4_v111_compress_destSize
+#define LZ4_resetStream lz4_v111_resetStream
+#define LZ4_compress_forceExtDict lz4_v111_compress_forceExtDict
+#define LZ4_decompress_safe_forceExtDict lz4_v111_decompress_safe_forceExtDict
+#define LZ4_decompress_safe_partial_forceExtDict lz4_v111_decompress_safe_partial_forceExtDict
+#define LZ4_loadDict lz4_v111_loadDict
+#define LZ4_saveDict lz4_v111_saveDict
+#define LZ4_compress_fast_continue lz4_v111_compress_fast_continue
+#define LZ4_decompress_safe lz4_v111_decompress_safe
+#define LZ4_decompress_safe_partial lz4_v111_decompress_safe_partial
+#define LZ4_decompress_fast lz4_v111_decompress_fast
+#define LZ4_setStreamDecode lz4_v111_setStreamDecode
+#define LZ4_decompress_safe_continue lz4_v111_decompress_safe_continue
+#define LZ4_decompress_fast_continue lz4_v111_decompress_fast_continue
+#define LZ4_decompress_safe_usingDict lz4_v111_decompress_safe_usingDict
+#define LZ4_decompress_fast_usingDict lz4_v111_decompress_fast_usingDict
+#define LZ4_compressBound lz4_v111_compressBound
+#define LZ4_compress_HC_extStateHC lz4_v111_compress_HC_extStateHC
+#define LZ4_compress_HC_extStateHC_fastReset lz4_v111_compress_HC_extStateHC_fastReset
+#define LZ4_resetStreamHC lz4_v111_resetStreamHC
+#define LZ4_loadDictHC lz4_v111_loadDictHC
+#define LZ4_compress_HC_continue lz4_v111_compress_HC_continue
+#define LZ4_saveDictHC lz4_v111_saveDictHC
 
 #endif /* LZ4_KERNEL_NAMESPACE_H */

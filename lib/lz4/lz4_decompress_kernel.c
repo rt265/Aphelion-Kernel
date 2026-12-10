@@ -46,7 +46,7 @@ int LZ4_decompress_safe(const char *source, char *dest, int compressedSize,
 		return lz4_decompress_neon(source, dest, compressedSize,
 					   maxDecompressedSize);
 #endif
-	return lz4_v110_decompress_safe(source, dest, compressedSize,
+	return lz4_v111_decompress_safe(source, dest, compressedSize,
 					maxDecompressedSize);
 }
 
@@ -54,20 +54,20 @@ int LZ4_decompress_safe_partial(const char *source, char *dest,
 				int compressedSize, int targetOutputSize,
 				int maxDecompressedSize)
 {
-	return lz4_v110_decompress_safe_partial(source, dest, compressedSize,
+	return lz4_v111_decompress_safe_partial(source, dest, compressedSize,
 						targetOutputSize,
 						maxDecompressedSize);
 }
 
 int LZ4_decompress_fast(const char *source, char *dest, int originalSize)
 {
-	return lz4_v110_decompress_fast(source, dest, originalSize);
+	return lz4_v111_decompress_fast(source, dest, originalSize);
 }
 
 int LZ4_setStreamDecode(LZ4_streamDecode_t *stream, const char *dictionary,
 			int dictSize)
 {
-	return lz4_v110_setStreamDecode((lz4_v110_streamDecode_t *)stream,
+	return lz4_v111_setStreamDecode((lz4_v111_streamDecode_t *)stream,
 					dictionary, dictSize);
 }
 
@@ -75,16 +75,16 @@ int LZ4_decompress_safe_continue(LZ4_streamDecode_t *stream, const char *source,
 				 char *dest, int compressedSize,
 				 int maxDecompressedSize)
 {
-	return lz4_v110_decompress_safe_continue(
-		(lz4_v110_streamDecode_t *)stream, source, dest, compressedSize,
+	return lz4_v111_decompress_safe_continue(
+		(lz4_v111_streamDecode_t *)stream, source, dest, compressedSize,
 		maxDecompressedSize);
 }
 
 int LZ4_decompress_fast_continue(LZ4_streamDecode_t *stream, const char *source,
 				 char *dest, int originalSize)
 {
-	return lz4_v110_decompress_fast_continue(
-		(lz4_v110_streamDecode_t *)stream, source, dest, originalSize);
+	return lz4_v111_decompress_fast_continue(
+		(lz4_v111_streamDecode_t *)stream, source, dest, originalSize);
 }
 
 int LZ4_decompress_safe_usingDict(const char *source, char *dest,
@@ -92,7 +92,7 @@ int LZ4_decompress_safe_usingDict(const char *source, char *dest,
 				  const char *dictStart, int dictSize)
 {
 	/* The private zero-dictionary path calls the generic core directly. */
-	return lz4_v110_decompress_safe_usingDict(source, dest, compressedSize,
+	return lz4_v111_decompress_safe_usingDict(source, dest, compressedSize,
 						  maxDecompressedSize,
 						  dictStart, dictSize);
 }
@@ -101,7 +101,7 @@ int LZ4_decompress_fast_usingDict(const char *source, char *dest,
 				  int originalSize, const char *dictStart,
 				  int dictSize)
 {
-	return lz4_v110_decompress_fast_usingDict(source, dest, originalSize,
+	return lz4_v111_decompress_fast_usingDict(source, dest, originalSize,
 						  dictStart, dictSize);
 }
 

@@ -17,7 +17,7 @@
 int LZ4_compress_fast(const char *source, char *dest, int inputSize,
 		      int maxOutputSize, int acceleration, void *wrkmem)
 {
-	return lz4_v110_compress_fast_extState(wrkmem, source, dest, inputSize,
+	return lz4_v111_compress_fast_extState(wrkmem, source, dest, inputSize,
 					       maxOutputSize, acceleration);
 }
 EXPORT_SYMBOL(LZ4_compress_fast);
@@ -33,26 +33,26 @@ EXPORT_SYMBOL(LZ4_compress_default);
 int LZ4_compress_destSize(const char *source, char *dest, int *sourceSizePtr,
 			  int targetDestSize, void *wrkmem)
 {
-	return lz4_v110_compress_destSize_extState(
+	return lz4_v111_compress_destSize_extState(
 		wrkmem, source, dest, sourceSizePtr, targetDestSize, 1);
 }
 EXPORT_SYMBOL(LZ4_compress_destSize);
 
 void LZ4_resetStream(LZ4_stream_t *stream)
 {
-	lz4_v110_resetStream((lz4_v110_stream_t *)stream);
+	lz4_v111_resetStream((lz4_v111_stream_t *)stream);
 }
 
 int LZ4_loadDict(LZ4_stream_t *stream, const char *dictionary, int dictSize)
 {
-	return lz4_v110_loadDict((lz4_v110_stream_t *)stream, dictionary,
+	return lz4_v111_loadDict((lz4_v111_stream_t *)stream, dictionary,
 				 dictSize);
 }
 EXPORT_SYMBOL(LZ4_loadDict);
 
 int LZ4_saveDict(LZ4_stream_t *stream, char *safeBuffer, int dictSize)
 {
-	return lz4_v110_saveDict((lz4_v110_stream_t *)stream, safeBuffer,
+	return lz4_v111_saveDict((lz4_v111_stream_t *)stream, safeBuffer,
 				 dictSize);
 }
 EXPORT_SYMBOL(LZ4_saveDict);
@@ -61,7 +61,7 @@ int LZ4_compress_fast_continue(LZ4_stream_t *stream, const char *source,
 			       char *dest, int inputSize, int maxOutputSize,
 			       int acceleration)
 {
-	return lz4_v110_compress_fast_continue((lz4_v110_stream_t *)stream,
+	return lz4_v111_compress_fast_continue((lz4_v111_stream_t *)stream,
 					       source, dest, inputSize,
 					       maxOutputSize, acceleration);
 }
