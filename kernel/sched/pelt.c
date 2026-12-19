@@ -521,6 +521,11 @@ done:
 	return ret;
 }
 
+unsigned int sched_pelt_get_multiplier(void)
+{
+	return READ_ONCE(sysctl_sched_pelt_multiplier);
+}
+
 int sched_pelt_set_multiplier(unsigned int mult)
 {
 	unsigned int old;
@@ -560,6 +565,11 @@ static int __init sched_pelt_sysctl_init(void)
 }
 late_initcall(sched_pelt_sysctl_init);
 #else
+unsigned int sched_pelt_get_multiplier(void)
+{
+	return 1;
+}
+
 int sched_pelt_set_multiplier(unsigned int mult)
 {
 	return -ENOSYS;

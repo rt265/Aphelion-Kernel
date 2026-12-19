@@ -24,6 +24,7 @@
 #include <linux/vmstat.h>
 #include <linux/writeback.h>
 
+extern unsigned int sched_pelt_get_multiplier(void);
 extern int sched_pelt_set_multiplier(unsigned int mult);
 
 enum aphelion_profile_id {
@@ -75,7 +76,6 @@ static const struct aphelion_profile_cfg profile_table[APHELION_PROFILE_COUNT] =
 
 static DEFINE_MUTEX(aphelion_profile_lock);
 static enum aphelion_profile_id current_profile = APHELION_PROFILE_BALANCED;
-static unsigned int applied_pelt_mult = 2;
 static int last_pelt_rc;
 static struct kobject *aphelion_profile_kobj;
 
@@ -85,8 +85,6 @@ static void apply_profile_locked(enum aphelion_profile_id id)
 	unsigned int old_wb = READ_ONCE(dirty_writeback_interval);
 
 	last_pelt_rc = sched_pelt_set_multiplier(cfg->pelt_mult);
-	if (!last_pelt_rc)
-		applied_pelt_mult = cfg->pelt_mult;
 	WRITE_ONCE(sysctl_vfs_cache_pressure, cfg->vfs_cache_pressure);
 #ifdef CONFIG_SMP
 	WRITE_ONCE(sysctl_stat_interval, cfg->vmstat_interval_sec * HZ);
@@ -172,7 +170,7 @@ static ssize_t status_show(struct kobject *kobj, struct kobj_attribute *attr, ch
 			 "profile=%s (%d)\npelt_mult=%u pelt_rc=%d\nvfs_cache_pressure=%d\nvmstat_interval_s=%d\ndirty_writeback_cs=%u\n",
 			 profile_table[current_profile].name,
 			 current_profile,
-			 applied_pelt_mult,
+			 sched_pelt_get_multiplier(),
 			 last_pelt_rc,
 			 READ_ONCE(sysctl_vfs_cache_pressure),
 #ifdef CONFIG_SMP
@@ -212,6 +210,10 @@ static int __init aphelion_profile_init(void)
 		aphelion_profile_kobj = NULL;
 		return rc;
 	}
+
+	mutex_lock(&aphelion_profile_lock);
+	apply_profile_locked(APHELION_PROFILE_BALANCED);
+	mutex_unlock(&aphelion_profile_lock);
 
 	return 0;
 }
