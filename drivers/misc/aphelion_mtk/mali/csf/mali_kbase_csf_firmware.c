@@ -2488,6 +2488,11 @@ int kbase_csf_firmware_late_init(struct kbase_device *kbdev)
 	if (kbase_pm_gpu_sleep_allowed(kbdev))
 		kbdev->csf.gpu_idle_hysteresis_ns /= FIRMWARE_IDLE_HYSTERESIS_GPU_SLEEP_SCALER;
 #endif
+	/* Floor hysteresis at 8 ms (> 6.94 ms 144 Hz frame period) to prevent
+	 * intra-frame MCU/GPU power thrashing during 144 Hz animations/blur. */
+	if (kbdev->csf.gpu_idle_hysteresis_ns &&
+	    kbdev->csf.gpu_idle_hysteresis_ns < (8 * 1000 * 1000))
+		kbdev->csf.gpu_idle_hysteresis_ns = (8 * 1000 * 1000);
 
 #if !IS_ENABLED(CONFIG_MALI_MTK_IDLE_HYSTERESIS_TIME)
 	WARN_ON(!kbdev->csf.gpu_idle_hysteresis_ns);

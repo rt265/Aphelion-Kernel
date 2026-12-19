@@ -50,8 +50,9 @@
 
 #define FIRMWARE_IDLE_HYSTERESIS_TIME_NS (10 * 1000 * 1000) /* Default 10 milliseconds */
 
-/* Idle hysteresis time can be scaled down when GPU sleep feature is used */
-#define FIRMWARE_IDLE_HYSTERESIS_GPU_SLEEP_SCALER (5)
+/* Keep idle hysteresis above one 144 Hz frame (6.94 ms) even when GPU sleep
+ * is active, while still entering GPU sleep quickly during real UI idle. */
+#define FIRMWARE_IDLE_HYSTERESIS_GPU_SLEEP_SCALER (1)
 
 /**
  * kbase_csf_ctx_init - Initialize the CSF interface for a GPU address space.
