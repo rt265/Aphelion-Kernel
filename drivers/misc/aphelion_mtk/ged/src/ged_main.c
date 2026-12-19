@@ -624,11 +624,11 @@ GED_ERROR check_frame_base_optimize(void)
 	struct device_node *app_node;
 	int ret = GED_OK, ret_temp;
 
-	g_ged_frame_base_optimize = 0;
+	g_ged_frame_base_optimize = 1;
 	app_node = of_find_compatible_node(NULL, NULL, "mediatek,mali");
 	if (!app_node) {
 		GED_LOGE("No mali node.");
-		g_ged_frame_base_optimize = 0;
+		g_ged_frame_base_optimize = 1;
 	} else {
 		ret_temp = of_property_read_u32(app_node, "gpu-frame-base-optimize",
 			&g_ged_frame_base_optimize);
