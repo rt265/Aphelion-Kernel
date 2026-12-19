@@ -634,6 +634,9 @@ GED_ERROR check_frame_base_optimize(void)
 			&g_ged_frame_base_optimize);
 		if (unlikely(ret_temp))
 			GED_LOGE("fail to read gpu-frame-base-optimize (%d)", ret_temp);
+		/* Override stock DT 0 so late 144 Hz frames ramp immediately; sysfs remains writable. */
+		if (!g_ged_frame_base_optimize)
+			g_ged_frame_base_optimize = 1;
 		of_node_put(app_node);
 	}
 
