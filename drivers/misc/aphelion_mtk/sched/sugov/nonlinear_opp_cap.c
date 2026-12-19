@@ -44,9 +44,11 @@ static bool freq_scaling_disabled = true;
 static int pd_count;
 static int entry_count;
 static int busy_tick_boost_all;
+/* Idle-safe SBB burst thresholds: Little 95%, Big/Prime 85% (only fires when busy). */
 static int sbb_active_ratio[MAX_NR_CPUS] = {
-	[0 ... MAX_NR_CPUS - 1] = 100 };
-static unsigned int wl_type_delay_update_tick = 2;
+	[0 ... 3] = 95,
+	[4 ... MAX_NR_CPUS - 1] = 85 };
+static unsigned int wl_type_delay_update_tick = 1;
 
 static int fpsgo_boosting; //0 : disable, 1 : enable
 #if IS_ENABLED(CONFIG_MTK_SCHED_FAST_LOAD_TRACKING)
