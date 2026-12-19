@@ -37,6 +37,7 @@ env:
   TOOLCHAIN_NAME: clang-r487747c
   TOOLCHAIN_DIR: /home/runner/toolchains/clang-r487747c
   CCACHE_DIR: /home/runner/.ccache
+  THINLTO_CACHE_DIR: /home/runner/.thinlto-cache
   KBUILD_BUILD_USER: xenoop
   KBUILD_BUILD_HOST: aphelion
   TZ: UTC
@@ -137,9 +138,10 @@ jobs:
       - name: Free disk space
         run: |
           set -euo pipefail
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
-            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
-          sudo apt-get clean
+          avail_gb=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          if [ "${avail_gb:-0}" -lt 25 ]; then
+            sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          fi
           df -h /
 
       - name: Install build dependencies
@@ -201,13 +203,24 @@ jobs:
             ccache-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-${{ steps.cache_keys.outputs.config_hash }}-
             ccache-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-
 
+      - name: Restore ThinLTO cache
+        id: thinlto_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: /home/runner/.thinlto-cache
+          key: thinlto-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
+          restore-keys: |
+            thinlto-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-${{ steps.cache_keys.outputs.config_hash }}-
+            thinlto-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-
+
       - name: Prepare ccache and build parallelism
         id: ccache_prepare
         run: |
           set -euo pipefail
-          mkdir -p "$CCACHE_DIR"
+          mkdir -p "$CCACHE_DIR" "$THINLTO_CACHE_DIR"
           ccache -M "${CCACHE_MAX_GIB}G" >/dev/null
           ccache -o compression=true >/dev/null
+          ccache -z >/dev/null
           cpu=$(nproc)
           mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
           mem_gb=$(( (mem_kb + 1024*1024 - 1) / 1024 / 1024 ))
@@ -263,8 +276,10 @@ jobs:
           start=$(date +%s)
           out="$GITHUB_WORKSPACE/out"
           OUT="$out" JOBS="${BUILD_JOBS}" CC="ccache clang" \
+            THINLTO_CACHE_DIR="$THINLTO_CACHE_DIR" \
             scripts/build_aphelion_native.sh --target Image \
             2>&1 | tee ci-out/logs/build.log
+          ccache -s | tee ci-out/logs/ccache-stats.txt
           echo "unified_build_seconds=$(( $(date +%s) - start ))" | tee -a ci-out/logs/build-info.txt
 
       - name: Package flashable AnyKernel3 ZIP
@@ -341,6 +356,13 @@ jobs:
         with:
           path: /home/runner/.ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
+
+      - name: Save ThinLTO cache
+        if: ${{ always() && steps.ccache_prepare.outcome == 'success' && steps.thinlto_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: /home/runner/.thinlto-cache
+          key: thinlto-${{ runner.os }}-${{ runner.arch }}-clang-r487747c-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
 
       - name: Upload flashable AnyKernel3 ZIP
         if: ${{ success() && inputs.mode == 'flashable' }}

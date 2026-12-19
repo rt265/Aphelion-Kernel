@@ -60,6 +60,10 @@ MAKE_COMMON=(make -C "${SRCTREE}" O="${OUT}" ARCH=arm64 LLVM=1 LOCALVERSION="${L
 if [[ -n "${CC_OVERRIDE}" ]]; then
 	MAKE_COMMON+=(CC="${CC_OVERRIDE}")
 fi
+if [[ -n "${THINLTO_CACHE_DIR:-}" ]]; then
+	mkdir -p "${THINLTO_CACHE_DIR}"
+	MAKE_COMMON+=(THINLTO_CACHE_DIR="${THINLTO_CACHE_DIR}")
+fi
 
 echo "=== Aphelion MT6897 Native 3-Pass Build ==="
 echo "  SRCTREE: ${SRCTREE}"
@@ -69,10 +73,11 @@ echo "  SYMVERS: ${VENDOR_SYMVERS}"
 echo "  JOBS:    ${JOBS}"
 
 # ---------------------------------------------------------------------------
-# Pass 1: base vmlinux + Module.symvers
+# Pass 1: build base vmlinux.o + vmlinux.symvers + certs/signing_key.{pem,x509}
+#         (skips Pass-1 final vmlinux/BTF link and unused in-tree .ko builds)
 # ---------------------------------------------------------------------------
 if [[ "${SKIP_PASS1}" -eq 0 ]]; then
-	echo ">>> [Pass 1] Configuring and building base vmlinux + Module.symvers..."
+	echo ">>> [Pass 1] Configuring and building base vmlinux.o + Module.symvers..."
 	mkdir -p "${OUT}"
 	if [[ ! -f "${OUT}/.config" || "${SRCTREE}/arch/arm64/configs/${DEFCONFIG}" -nt "${OUT}/.config" ]]; then
 		"${MAKE_COMMON[@]}" "${DEFCONFIG}"
@@ -81,7 +86,11 @@ if [[ "${SKIP_PASS1}" -eq 0 ]]; then
 		--enable CONFIG_APHELION_NATIVE_MODS \
 		--set-str CONFIG_APHELION_NATIVE_MODS_DIR ""
 	"${MAKE_COMMON[@]}" olddefconfig
-	"${MAKE_COMMON[@]}" vmlinux modules
+	"${MAKE_COMMON[@]}" modules_prepare
+	"${MAKE_COMMON[@]}" vmlinux_o modpost
+	if [[ -f "${OUT}/vmlinux.symvers" ]]; then
+		cp -f "${OUT}/vmlinux.symvers" "${OUT}/Module.symvers"
+	fi
 fi
 
 if [[ ! -f "${OUT}/Module.symvers" ]]; then
@@ -96,6 +105,10 @@ SYMVERS_DIR="${OUT}/vendor_symvers"
 MAKE_COMMON=(make -C "${SRCTREE}" O="${OUT}" ARCH=arm64 LLVM=1 LOCALVERSION="${LOCALVERSION}" -j"${JOBS}")
 if [[ -n "${CC_OVERRIDE}" ]]; then
 	MAKE_COMMON+=(CC="${CC_OVERRIDE}")
+fi
+if [[ -n "${THINLTO_CACHE_DIR:-}" ]]; then
+	mkdir -p "${THINLTO_CACHE_DIR}"
+	MAKE_COMMON+=(THINLTO_CACHE_DIR="${THINLTO_CACHE_DIR}")
 fi
 
 # ---------------------------------------------------------------------------

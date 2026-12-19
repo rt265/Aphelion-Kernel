@@ -1015,6 +1015,9 @@ ifdef CONFIG_LTO_CLANG
 ifdef CONFIG_LTO_CLANG_THIN
 CC_FLAGS_LTO	:= -flto=thin -fsplit-lto-unit
 KBUILD_LDFLAGS	+= --thinlto-jobs=all
+ifneq ($(THINLTO_CACHE_DIR),)
+KBUILD_LDFLAGS	+= --thinlto-cache-dir=$(THINLTO_CACHE_DIR) --thinlto-cache-policy=cache_size_bytes=1g
+endif
 else
 CC_FLAGS_LTO	:= -flto
 endif
