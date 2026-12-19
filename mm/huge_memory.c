@@ -835,11 +835,10 @@ static int __init setup_transparent_hugepage(char *str)
 		/*
 		 * Signed GKI bootloaders append transparent_hugepage=never
 		 * after CONFIG_CMDLINE when CONFIG_CMDLINE_EXTEND=y, which
-		 * also disables 64KB ContPTE mTHP inherit mode. Keep madvise
-		 * active here while still allowing sysfs 'never' overrides.
+		 * also disables 64KB mTHP inherit mode. Keep madvise active
+		 * here while still allowing sysfs 'never' overrides.
 		 */
-		if (IS_ENABLED(CONFIG_ARM64_CONTPTE) &&
-		    IS_ENABLED(CONFIG_TRANSPARENT_HUGEPAGE_MADVISE)) {
+		if (IS_ENABLED(CONFIG_TRANSPARENT_HUGEPAGE_MADVISE)) {
 			set_bit(TRANSPARENT_HUGEPAGE_REQ_MADV_FLAG,
 				&transparent_hugepage_flags);
 		} else {
