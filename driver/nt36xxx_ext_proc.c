@@ -940,18 +940,24 @@ static int32_t nvt_host_cmd_locked(uint8_t *cmd, uint16_t len)
 	if (ret < 0)
 		goto failed;
 	for (i = 0; i < 5; i++) {
+		int poll;
+
 		cmd[0] = EVENT_MAP_HOST_CMD;
 		ret = CTP_SPI_WRITE(ts->client, cmd, len);
 		if (ret < 0)
 			goto failed;
-		msleep(20);
-		ack[0] = EVENT_MAP_HOST_CMD;
-		ack[1] = 0xFF;
-		ret = CTP_SPI_READ(ts->client, ack, sizeof(ack));
-		if (ret < 0)
-			goto failed;
-		if (ack[1] == 0x00)
-			return 0;
+		/* Poll fast (1 ms steps up to 20 ms) so ts->lock isn't held for
+		 * 20 ms blindly after the MCU clears EVENT_MAP_HOST_CMD. */
+		for (poll = 0; poll < 20; poll++) {
+			usleep_range(1000, 1200);
+			ack[0] = EVENT_MAP_HOST_CMD;
+			ack[1] = 0xFF;
+			ret = CTP_SPI_READ(ts->client, ack, sizeof(ack));
+			if (ret < 0)
+				goto failed;
+			if (ack[1] == 0x00)
+				return 0;
+		}
 	}
 	ret = -ETIMEDOUT;
 failed:

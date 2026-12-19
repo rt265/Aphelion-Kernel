@@ -52,7 +52,7 @@
 #include <linux/platform_data/spi-mt65xx.h>
 #endif
 
-#define NVT_DEBUG 1
+#define NVT_DEBUG 0
 
 //---GPIO number---
 #define NVTTOUCH_RST_PIN 980
@@ -337,6 +337,8 @@ struct nvt_ts_data {
 	uint8_t probe_state;
 	uint8_t fw_pen_state;
 #endif
+	uint32_t prev_press_mask;
+	bool pen_was_active;
 //+penlink,fangzhihua.wt ,20240426,add patch
 #if NVT_REPORT_PEN_ID
 	struct penid_info penid;

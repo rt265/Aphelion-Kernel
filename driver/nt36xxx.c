@@ -400,6 +400,7 @@ void nvt_release_contacts(void)
 	input_mt_sync(ts->input_dev);
 #endif
 	input_sync(ts->input_dev);
+	ts->prev_press_mask = 0;
 	if (ts->pen_support && ts->pen_input_dev) {
 		input_report_abs(ts->pen_input_dev, ABS_X, 0);
 		input_report_abs(ts->pen_input_dev, ABS_Y, 0);
@@ -413,6 +414,7 @@ void nvt_release_contacts(void)
 		input_report_key(ts->pen_input_dev, BTN_STYLUS2, 0);
 		input_sync(ts->pen_input_dev);
 	}
+	ts->pen_was_active = false;
 }
 
 #if BOOT_UPDATE_FIRMWARE
@@ -492,7 +494,7 @@ void nvt_fw_update_complete(int ret)
 	if (ret) {
 		nvt_diag.fw_failures++;
 		nvt_diag.last_fault = jiffies;
-		WRITE_ONCE(ts->fw_update_stat, 1);
+		WRITE_ONCE(ts->fw_update_stat, 0);
 		nvt_irq_enable(false);
 		nvt_release_contacts();
 #if BOOT_UPDATE_FIRMWARE
@@ -573,17 +575,17 @@ static inline int32_t spi_read_write(struct spi_device *client, uint8_t *buf, si
 		.len    = len,
 	};
 
-	memcpy(ts->xbuf, buf, len);
-
 	switch (rw) {
 		case NVTREAD:
-			memset(ts->xbuf + len, 0, DUMMY_BYTES);
+			ts->xbuf[0] = buf[0];
+			memset(ts->xbuf + 1, 0, len - 1 + DUMMY_BYTES);
 			t.tx_buf = ts->xbuf;
 			t.rx_buf = ts->rbuf;
 			t.len    = (len + DUMMY_BYTES);
 			break;
 
 		case NVTWRITE:
+			memcpy(ts->xbuf, buf, len);
 			t.tx_buf = ts->xbuf;
 			break;
 	}
@@ -1125,7 +1127,7 @@ int32_t nvt_check_fw_reset_state(RST_COMPLETE_STATE check_reset_state)
 	uint8_t buf[8] = {0};
 	int32_t ret = 0;
 	int32_t retry = 0;
-	int32_t retry_max = (check_reset_state == RESET_STATE_INIT) ? 10 : 50;
+	int32_t retry_max = (check_reset_state == RESET_STATE_INIT) ? 10 : 100;
 
 	//---set xdata index to EVENT BUF ADDR---
 	ret = nvt_set_page(ts->mmap->EVENT_BUF_ADDR | EVENT_MAP_RESET_COMPLETE);
@@ -1852,6 +1854,27 @@ static void nvt_health_check_func(struct work_struct *work)
 		goto out;
 #endif
 	previous_probe = nvt_diag.last_probe;
+	/* Skip redundant SPI health probing while touch frames are actively arriving. */
+	if (nvt_diag.touch_frames &&
+	    time_before(jiffies, nvt_diag.last_valid +
+			msecs_to_jiffies(NVT_HEALTH_PERIOD_MS))) {
+		nvt_diag.last_probe = jiffies;
+		nvt_health_bad = 0;
+		if (!nvt_health_qualifying || time_after_eq(nvt_diag.last_fault, nvt_healthy_since) ||
+		    time_after(jiffies, previous_probe + 2 * msecs_to_jiffies(NVT_HEALTH_PERIOD_MS))) {
+			nvt_healthy_since = jiffies;
+			nvt_health_qualifying = true;
+		}
+		if (nvt_health_recoveries &&
+		    time_after_eq(jiffies, nvt_healthy_since +
+				  msecs_to_jiffies(NVT_HEALTH_HEALTHY_MS)) &&
+		    time_after(nvt_diag.last_valid, nvt_diag.last_fault) &&
+		    time_after(nvt_diag.last_valid, nvt_health_last_recovery)) {
+			nvt_health_recoveries = 0;
+			nvt_health_cooldown_until = 0;
+		}
+		goto out;
+	}
 	ret = nvt_ic_probe_locked();
 	if (!ret) {
 		nvt_health_bad = 0;
@@ -2381,10 +2404,15 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 #if MT_PROTOCOL_B
 	for (i = 0; i < ts->max_touch_num; i++) {
 		if (press_id[i] != 1) {
-			input_mt_slot(ts->input_dev, i);
-			input_report_abs(ts->input_dev, ABS_MT_TOUCH_MAJOR, 0);
-			input_report_abs(ts->input_dev, ABS_MT_PRESSURE, 0);
-			input_mt_report_slot_state(ts->input_dev, MT_TOOL_FINGER, false);
+			if (ts->prev_press_mask & BIT(i)) {
+				input_mt_slot(ts->input_dev, i);
+				input_report_abs(ts->input_dev, ABS_MT_TOUCH_MAJOR, 0);
+				input_report_abs(ts->input_dev, ABS_MT_PRESSURE, 0);
+				input_mt_report_slot_state(ts->input_dev, MT_TOOL_FINGER, false);
+				ts->prev_press_mask &= ~BIT(i);
+			}
+		} else {
+			ts->prev_press_mask |= BIT(i);
 		}
 	}
 
@@ -2450,6 +2478,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 					nvt_diag.last_fault = jiffies;
 					goto XFER_ERROR;
 				}
+				ts->pen_was_active = true;
 
 				pen_pressure = (uint32_t)(point_data[71] << 8) + (uint32_t)(point_data[72]);
 				pen_tilt_x = (int32_t)point_data[73];
@@ -2559,6 +2588,9 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 				goto XFER_ERROR;
 			}
 		} else { // pen_format_id = 0xFF, i.e. no pen present
+			if (!ts->pen_was_active)
+				goto skip_pen_sync;
+			ts->pen_was_active = false;
 			input_report_abs(ts->pen_input_dev, ABS_X, 0);
 			input_report_abs(ts->pen_input_dev, ABS_Y, 0);
 			input_report_abs(ts->pen_input_dev, ABS_PRESSURE, 0);
@@ -2578,6 +2610,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 
 		nvt_diag.pen_frames++;
 		input_sync(ts->pen_input_dev);
+skip_pen_sync: ;
 	} /* if (ts->pen_support) */
 
 #if NVT_TOUCH_EXT_PROC && NVT_CUST_PROC_CMD
@@ -2818,12 +2851,8 @@ static void nvt_restore_cmd_func(struct work_struct *work)
 	WRITE_ONCE(ts->fw_pen_state, 0);
 #endif
 #if NVT_TOUCH_EXT_PROC
-	if (ts->probe_state == 1) {
+	if (ts->probe_state == 1)
 		ts->probe_state = 0;
-		nvt_rek_schedule(120000);
-	} else {
-		nvt_rek_schedule(2500);
-	}
 #endif
 	return;
 
@@ -3615,7 +3644,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 //-peridot-2133,fangzhihua.wt ,change,20240419, fix for TP chanrging state
 
 #if BOOT_UPDATE_FIRMWARE
-	nvt_fwu_wq = alloc_workqueue("nvt_fwu_wq", WQ_UNBOUND | WQ_MEM_RECLAIM, 1);
+	nvt_fwu_wq = alloc_workqueue("nvt_fwu_wq", WQ_HIGHPRI | WQ_UNBOUND | WQ_MEM_RECLAIM, 1);
 	if (!nvt_fwu_wq) {
 		NVT_ERR("nvt_fwu_wq create workqueue failed\n");
 		ret = -ENOMEM;
