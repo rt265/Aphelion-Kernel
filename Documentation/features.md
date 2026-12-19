@@ -8,7 +8,7 @@ A comprehensive catalog of modifications, security hardening, container prerequi
 
 ### ReSukiSU / BakaSU v4.2.0-rc1
 - **Engine:** Integrated `v35134` (UAPI 4) with multi-manager certificate recognition.
-- **SUSFS v2.3.0 Integration:** Built-in kernel-level inline hooks for hiding mount namespaces, process paths, open redirects, and kernel status (`sus_mount`, `sus_path`, `sus_kstat`, `sus_map`).
+- **SUSFS v2.4.0 Integration:** Built-in kernel-level inline hooks for hiding mount namespaces, process paths, open redirects, kernel status, and filtered UID visibility (`sus_mount`, `sus_path`, `sus_kstat`, `sus_map`, `priority_uid_filter`, `sus_path_uid_filter`).
 - **Multi-Manager Support:** Recognizes certificates for:
   - Official KernelSU
   - ReSukiSU / BakaSU

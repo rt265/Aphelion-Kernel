@@ -760,21 +760,21 @@ static void case_identity(void)
 }
 static void case_info(void)
 {
-    const u32 versions[] = { 6, 4, 5, 6, 6, 6, 6, 5 };
-    const u32 maxima[][4] = { {7,7,7,7}, {5,5,7,7}, {7,7,10004,10004}, {11,11,11,11},
-                              {7,7,7,7}, {10004,10004,10004,10004}, {7,7,7,7}, {7,7,10004,10004} };
+    const u32 versions[] = { 7, 4, 5, 7, 7, 7, 7, 5 };
+    const u32 maxima[][5] = { {7,7,7,7,7}, {5,5,7,7,7}, {7,7,10004,10004,10004}, {11,11,11,11,11},
+                              {7,7,7,7,7}, {10004,10004,10004,10004,10004}, {7,7,7,7,7}, {7,7,10004,10004,10004} };
     struct file executable = { .refs = 1 }; struct mm_struct mm = { .exe = &executable };
     struct ksu_get_info_cmd cmd;
     for (u8 i = 0; i < 8; i++) ksu_register_manager(10000 + i, i);
     ksu_mark_manager(10001);
-    memset(&cmd, 0, sizeof(cmd)); CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 6);
+    memset(&cmd, 0, sizeof(cmd)); CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 7);
     current->mm = &mm;
     for (unsigned i = 0; i < 8; i++) {
         daemon_signature = i;
         for (u32 requested = 0; requested <= 7; requested++) {
             memset(&cmd, 0, sizeof(cmd)); cmd.uapi_version = requested;
             CHECK_EQ(do_get_info(&cmd), 0);
-            u32 expected = requested >= 3 && requested <= 6 ? requested : versions[i];
+            u32 expected = requested >= 3 && requested <= 7 ? requested : versions[i];
             CHECK_EQ(cmd.uapi_version, expected);
             CHECK_EQ(cmd.version, KERNEL_SU_VERSION); CHECK_EQ(cmd.features, maxima[i][expected - 3]);
             CHECK(!(cmd.flags & KSU_GET_INFO_FLAG_PR_BUILD));
@@ -788,7 +788,7 @@ static void case_info(void)
         for (u32 requested = 0; requested <= 7; requested++) {
             memset(&cmd, 0, sizeof(cmd)); cmd.uapi_version = requested;
             CHECK_EQ(do_get_info(&cmd), 0);
-            u32 expected = requested >= 3 && requested <= 6 ? requested : versions[i];
+            u32 expected = requested >= 3 && requested <= 7 ? requested : versions[i];
             CHECK_EQ(cmd.uapi_version, expected);
             CHECK_EQ(cmd.features, maxima[i][expected - 3]); CHECK(cmd.flags & KSU_GET_INFO_FLAG_MANAGER);
         }
@@ -797,11 +797,11 @@ static void case_info(void)
     const int unknown[] = { -ENODATA, 253, 254, 255 };
     for (unsigned i = 0; i < ARRAY_SIZE(unknown); i++) {
         daemon_signature = unknown[i]; memset(&cmd, 0, sizeof(cmd)); cmd.uapi_version = UINT32_MAX;
-        CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 6);
+        CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 7);
         CHECK_EQ(cmd.features, 7);
     }
     daemon_signature = 252; memset(&cmd, 0, sizeof(cmd));
-    CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 6); CHECK_EQ(cmd.features, 11);
+    CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 7); CHECK_EQ(cmd.features, 11);
     ksu_register_manager(75536, 252); host_uid = 5 * PER_USER_RANGE + 75536;
     memset(&cmd, 0, sizeof(cmd)); cmd.uapi_version = 4;
     CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 4); CHECK_EQ(cmd.features, 11);
@@ -811,7 +811,7 @@ static void case_info(void)
     ksu_late_loaded = true; memset(&cmd, 0, sizeof(cmd)); CHECK_EQ(do_get_info(&cmd), 0);
     CHECK(cmd.flags & KSU_GET_INFO_FLAG_LATE_LOAD); CHECK(!(cmd.flags & KSU_GET_INFO_FLAG_PREINIT));
     ksu_late_loaded = false; preinit_enabled = false;
-    from_fault = true; CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 6); from_fault = false;
+    from_fault = true; CHECK_EQ(do_get_info(&cmd), 0); CHECK_EQ(cmd.uapi_version, 7); from_fault = false;
     to_fault = true; CHECK_EQ(do_get_info(&cmd), -EFAULT); to_fault = false;
     unsigned char legacy[32]; memset(legacy, 0xa5, sizeof(legacy));
     CHECK_EQ(do_get_info_legacy(legacy), 0); CHECK_EQ(last_copy_size, 12);
@@ -839,7 +839,7 @@ static void case_uapi_metadata(void)
             CHECK_EQ(detected, profiles[i].uapi);
             struct ksu_get_info_cmd info = {0}; CHECK_EQ(do_get_info(&info), 0);
             CHECK_EQ(info.uapi_version, profiles[i].uapi); CHECK_EQ(info.features, profiles[i].maximum);
-            for (u32 requested = 3; requested <= 6; requested++) {
+            for (u32 requested = 3; requested <= 7; requested++) {
                 memset(&info, 0, sizeof(info)); info.uapi_version = requested;
                 CHECK_EQ(do_get_info(&info), 0); CHECK_EQ(info.uapi_version, requested);
             }
@@ -1319,8 +1319,13 @@ static void case_controller_map(void)
     for (unsigned i = 0; ksu_ioctl_handlers[i].handler; i++) {
         const struct ksu_ioctl_cmd_map *entry = &ksu_ioctl_handlers[i];
         if (entry->name && strstr(entry->name, "DYNAMIC") && strstr(entry->name, "SET")) {
-            CHECK(entry->perm_check == only_root); CHECK(!entry->allow_su_session);
-            host_uid = 10003; CHECK_EQ(ksu_supercall_handle_ioctl(NULL, entry->cmd, NULL), -EPERM);
+            CHECK(!entry->allow_su_session);
+            if (entry->cmd == KSU_IOCTL_DYNAMIC_MANAGER) {
+                CHECK(entry->perm_check == manager_or_root);
+            } else {
+                CHECK(entry->perm_check == only_root);
+                host_uid = 10003; CHECK_EQ(ksu_supercall_handle_ioctl(NULL, entry->cmd, NULL), -EPERM);
+            }
         }
     }
     CHECK_EQ(missing, 0);
@@ -1694,13 +1699,14 @@ class HostRegression(unittest.TestCase):
                     defines += ["-DEXPECTED_SIZE=0x321", '-DEXPECTED_HASH="' + "1" * 64 + '"']
                 if pr:
                     defines += ["-DEXPECTED_PR_BUILD_SIZE=0x322", '-DEXPECTED_PR_BUILD_HASH="' + "2" * 64 + '"']
-                expected = 8 + custom + pr if multi else 1
+                expected = 8 + custom + pr if multi else 1 + pr
+                pr_index = 8 + custom if multi else 1
                 body = f"int main(void) {{ CHECK_EQ(ARRAY_SIZE(apk_sign_keys), {expected}); CHECK(ARRAY_SIZE(apk_sign_keys) < 252);\n"
                 for name, index, size, digest in CERTIFICATES:
                     body += f"CHECK_EQ(KSU_SIG_{name}, {index});\n"
                     if multi or not index:
                         body += f'CHECK_EQ(apk_sign_keys[{index}].size, {size}); CHECK(!strcmp(apk_sign_keys[{index}].sha256, "{digest}"));\n'
-                for index, enabled, size, digit in ((8, multi and custom, 0x321, "1"), (8 + custom, multi and pr, 0x322, "2")):
+                for index, enabled, size, digit in ((8, multi and custom, 0x321, "1"), (pr_index, pr, 0x322, "2")):
                     if enabled:
                         body += f'CHECK_EQ(apk_sign_keys[{index}].size, {size}); CHECK(!strcmp(apk_sign_keys[{index}].sha256, "{digit * 64}"));\n'
                 body += 'puts("PASS certificate table"); return 0; }\n'
