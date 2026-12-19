@@ -269,8 +269,6 @@ static inline void eenv_init(struct energy_env *eenv,
 	unsigned int dsu_opp;
 	struct dsu_state *dsu_ps;
 
-	eenv_task_busy_time(eenv, p, prev_cpu);
-
 	pd_cnt = get_nr_gears();
 	for (pd_idx = 0; pd_idx < pd_cnt; pd_idx++) {
 		eenv->pds_busy_time[pd_idx] =  -1;
@@ -314,7 +312,7 @@ static inline void eenv_init(struct energy_env *eenv,
 	}
 
 	for_each_cpu(cpu, cpu_possible_mask) {
-		eenv->cpu_temp[cpu] = get_cpu_temp(cpu);
+		eenv->cpu_temp[cpu] = mtk_get_cached_cpu_temp(cpu);
 		eenv->cpu_temp[cpu] /= 1000;
 
 		if (!reasonable_temp(eenv->cpu_temp[cpu])) {
@@ -329,7 +327,7 @@ static inline void eenv_init(struct energy_env *eenv,
 		dsu = &(eenv->dsu);
 		dsu->dsu_bw = get_pelt_dsu_bw();
 		dsu->emi_bw = get_pelt_emi_bw();
-		dsu->temp = get_dsu_temp()/1000;
+		dsu->temp = mtk_get_cached_dsu_temp()/1000;
 		if (!reasonable_temp(dsu->temp)) {
 			if (trace_sched_check_temp_enabled())
 				trace_sched_check_temp("dsu", -1, dsu->temp);
@@ -2013,14 +2011,13 @@ void mtk_find_energy_efficient_cpu(void *data, struct task_struct *p, int prev_c
 	eenv.max_cap = max_cap;
 	if (!in_irq) {
 		eenv_task_busy_time(&eenv, p, prev_cpu);
-
-		eenv_init(&eenv, p, prev_cpu, pd);
-
 		if (!eenv.task_busy_time) {
 			select_reason = LB_ZERO_EENV_UTIL;
 			rcu_read_unlock();
 			goto fail;
 		}
+
+		eenv_init(&eenv, p, prev_cpu, pd);
 	}
 
 	irq_log_store();
@@ -2557,10 +2554,19 @@ void mtk_sched_newidle_balance(void *data, struct rq *this_rq, struct rq_flags *
 		goto out;
 
 	for_each_cpu(cpu, cpu_active_mask) {
+		bool can_pull_misfit;
+
 		if (cpu == this_cpu)
 			continue;
 
 		src_rq = cpu_rq(cpu);
+		if (READ_ONCE(src_rq->active_balance))
+			continue;
+		can_pull_misfit = (READ_ONCE(src_rq->misfit_task_load) > misfit_load) &&
+				  (cpu_cap_ceiling(this_cpu) > cpu_cap_ceiling(cpu));
+		if (!can_pull_misfit && READ_ONCE(src_rq->nr_running) <= 1)
+			continue;
+
 		rq_lock_irqsave(src_rq, &src_rf);
 		update_rq_clock(src_rq);
 		if (src_rq->active_balance) {

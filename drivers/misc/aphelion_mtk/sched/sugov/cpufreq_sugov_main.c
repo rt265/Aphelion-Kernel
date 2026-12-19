@@ -131,20 +131,25 @@ static bool sugov_up_down_rate_limit(struct sugov_policy *sg_policy, u64 time,
 	return false;
 }
 
-static int wl_cnt_cached;
+static int wl_cnt_cached[MAX_NR_CPUS];
+
 static bool sugov_update_next_freq(struct sugov_policy *sg_policy, u64 time,
 				   unsigned int next_freq)
 {
+	int cur_wl_cnt = READ_ONCE(wl_type_delay_ch_cnt);
+	unsigned int pcpu = sg_policy->policy->cpu;
+	int *cached_wl = (pcpu < MAX_NR_CPUS) ? &wl_cnt_cached[pcpu] : &wl_cnt_cached[0];
+
 	if (sugov_up_down_rate_limit(sg_policy, time, next_freq))
 		return false;
 
-	if (sg_policy->need_freq_update || wl_cnt_cached != wl_type_delay_ch_cnt
+	if (sg_policy->need_freq_update || *cached_wl != cur_wl_cnt
 			|| enq_force_update_freq(sg_policy)) {
 		sg_policy->need_freq_update = false;
 	} else if (sg_policy->next_freq == next_freq)
 		return false;
 
-	wl_cnt_cached = wl_type_delay_ch_cnt;
+	*cached_wl = cur_wl_cnt;
 	sg_policy->next_freq = next_freq;
 	sg_policy->last_freq_update_time = time;
 
@@ -560,13 +565,30 @@ static inline void ignore_dl_rate_limit(struct sugov_cpu *sg_cpu)
 }
 
 #if IS_ENABLED(CONFIG_MTK_OPP_MIN)
+static DEFINE_RAW_SPINLOCK(cached_min_opp_lock);
+static int cached_min_opp[MAX_NR_CPUS] = {
+	[0 ... MAX_NR_CPUS - 1] = -1
+};
+
 void mtk_set_cpu_min_opp(unsigned int cpu, unsigned long min_util)
 {
 	int gear_id, min_opp;
+	unsigned long flags;
 
 	gear_id = topology_cluster_id(cpu);
 	min_util = map_util_perf(min_util);
 	min_opp = pd_X2Y(cpu, min_util, CAP, OPP, true);
+	if (gear_id >= 0 && gear_id < MAX_NR_CPUS) {
+		raw_spin_lock_irqsave(&cached_min_opp_lock, flags);
+		if (cached_min_opp[gear_id] == min_opp) {
+			raw_spin_unlock_irqrestore(&cached_min_opp_lock, flags);
+			return;
+		}
+		cached_min_opp[gear_id] = min_opp;
+		set_cpu_min_opp(gear_id, min_opp);
+		raw_spin_unlock_irqrestore(&cached_min_opp_lock, flags);
+		return;
+	}
 	set_cpu_min_opp(gear_id, min_opp);
 }
 
@@ -1119,6 +1141,20 @@ static int sugov_start(struct cpufreq_policy *policy)
 	sg_policy->limits_changed		= false;
 	sg_policy->need_freq_update		= false;
 	sg_policy->cached_raw_freq		= 0;
+	if (policy->cpu < MAX_NR_CPUS)
+		wl_cnt_cached[policy->cpu] = READ_ONCE(wl_type_delay_ch_cnt);
+#if IS_ENABLED(CONFIG_MTK_OPP_MIN)
+	{
+		int gear_id = topology_cluster_id(policy->cpu);
+		unsigned long flags;
+
+		if (gear_id >= 0 && gear_id < MAX_NR_CPUS) {
+			raw_spin_lock_irqsave(&cached_min_opp_lock, flags);
+			cached_min_opp[gear_id] = -1;
+			raw_spin_unlock_irqrestore(&cached_min_opp_lock, flags);
+		}
+	}
+#endif
 
 	for_each_cpu(cpu, policy->cpus) {
 		struct sugov_cpu *sg_cpu = &per_cpu(sugov_cpu, cpu);

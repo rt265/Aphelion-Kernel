@@ -287,6 +287,8 @@ extern void throttled_rt_tasks_debug(void *unused, int cpu, u64 clock,
 
 extern bool sched_skip_hiIRQ_enable_get(void);
 extern bool sched_rt_aggre_preempt_enable_get(void);
+extern int mtk_get_cached_cpu_temp(unsigned int cpu);
+extern int mtk_get_cached_dsu_temp(void);
 extern void init_skip_hiIRQ(void);
 extern void init_rt_aggre_preempt(void);
 extern void set_rt_aggre_preempt(int val);

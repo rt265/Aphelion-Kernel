@@ -467,6 +467,44 @@ inline void update_thermal_pressure_capacity(unsigned int current_thermal_freq, 
 		WRITE_ONCE(per_cpu(thermal_pressure, cpu), th_pressure);
 }
 
+static DEFINE_PER_CPU(int, mtk_cached_cpu_temp);
+static DEFINE_PER_CPU(unsigned long, mtk_cached_cpu_temp_jiffies);
+static int mtk_cached_dsu_temp;
+static unsigned long mtk_cached_dsu_temp_jiffies;
+/* Keep full 64-bit SBB timestamps without altering struct sbb_cpu_data ABI. */
+static DEFINE_PER_CPU(u64, mtk_sbb_idle_time);
+static DEFINE_PER_CPU(u64, mtk_sbb_wall_time);
+
+int mtk_get_cached_cpu_temp(unsigned int cpu)
+{
+	unsigned long now = jiffies;
+	unsigned long last = smp_load_acquire(&per_cpu(mtk_cached_cpu_temp_jiffies, cpu));
+	int temp;
+
+	if (likely(last && time_before(now, last + 2)))
+		return READ_ONCE(per_cpu(mtk_cached_cpu_temp, cpu));
+
+	temp = get_cpu_temp(cpu);
+	WRITE_ONCE(per_cpu(mtk_cached_cpu_temp, cpu), temp);
+	smp_store_release(&per_cpu(mtk_cached_cpu_temp_jiffies, cpu), now ? now : 1UL);
+	return temp;
+}
+
+int mtk_get_cached_dsu_temp(void)
+{
+	unsigned long now = jiffies;
+	unsigned long last = smp_load_acquire(&mtk_cached_dsu_temp_jiffies);
+	int temp;
+
+	if (likely(last && time_before(now, last + 2)))
+		return READ_ONCE(mtk_cached_dsu_temp);
+
+	temp = get_dsu_temp();
+	WRITE_ONCE(mtk_cached_dsu_temp, temp);
+	smp_store_release(&mtk_cached_dsu_temp_jiffies, now ? now : 1UL);
+	return temp;
+}
+
 void mtk_tick_entry(void *data, struct rq *rq)
 {
 
@@ -486,28 +524,43 @@ void mtk_tick_entry(void *data, struct rq *rq)
 
 	if (sbb_trigger) {
 		if (sbb_data->tick_start) {
+			u64 prev_idle = per_cpu(mtk_sbb_idle_time, rq->cpu);
+			u64 prev_wall = per_cpu(mtk_sbb_wall_time, rq->cpu);
+			u64 wall_delta, idle_delta;
+
 			idle_time = get_cpu_idle_time(rq->cpu, &wall_time, 1);
+			wall_delta = (wall_time >= prev_wall) ? (wall_time - prev_wall) : 0;
+			idle_delta = (idle_time >= prev_idle) ? (idle_time - prev_idle) : 0;
 
-			cpu_utilize = 100 - (100 * (idle_time -
-				sbb_data->idle_time)) /
-				(wall_time - sbb_data->wall_time);
+			per_cpu(mtk_sbb_idle_time, rq->cpu) = idle_time;
+			per_cpu(mtk_sbb_wall_time, rq->cpu) = wall_time;
+			sbb_data->idle_time = (unsigned int)idle_time;
+			sbb_data->wall_time = (unsigned int)wall_time;
 
-			sbb_data->idle_time = idle_time;
-			sbb_data->wall_time = wall_time;
+			if (wall_delta > 0) {
+				u64 busy_pct = (idle_delta >= wall_delta) ?
+					0 : (100 - (100 * idle_delta) / wall_delta);
 
-			if (cpu_utilize >=
-				get_sbb_active_ratio_gear(topology_cluster_id(this_cpu))) {
-				sbb_data->active = 1;
+				cpu_utilize = busy_pct;
+				if (cpu_utilize >=
+					get_sbb_active_ratio_gear(topology_cluster_id(this_cpu))) {
+					sbb_data->active = 1;
 
-				sbb_data->boost_factor =
-				min_t(u32, sbb_data->boost_factor * 2, 4);
+					sbb_data->boost_factor =
+					min_t(u32, sbb_data->boost_factor * 2, 4);
 
-				sbb_data->cpu_utilize = cpu_utilize;
-			} else {
-				sbb_data->active = 0;
-				sbb_data->boost_factor = 1;
+					sbb_data->cpu_utilize = cpu_utilize;
+				} else {
+					sbb_data->active = 0;
+					sbb_data->boost_factor = 1;
+				}
 			}
 		} else {
+			idle_time = get_cpu_idle_time(rq->cpu, &wall_time, 1);
+			per_cpu(mtk_sbb_idle_time, rq->cpu) = idle_time;
+			per_cpu(mtk_sbb_wall_time, rq->cpu) = wall_time;
+			sbb_data->idle_time = (unsigned int)idle_time;
+			sbb_data->wall_time = (unsigned int)wall_time;
 			sbb_data->active = 0;
 			sbb_data->tick_start = 1;
 			sbb_data->boost_factor = 1;
@@ -799,7 +852,7 @@ unsigned long calc_pwr_eff(int wl_type, int cpu, unsigned long cpu_util)
 
 	ps = pd_get_util_ps(wl_type, cpu, map_util_perf(cpu_util), &opp);
 
-	static_pwr_eff = mtk_get_leakage(cpu, opp, get_cpu_temp(cpu)/1000) / ps->capacity;
+	static_pwr_eff = mtk_get_leakage(cpu, opp, mtk_get_cached_cpu_temp(cpu)/1000) / ps->capacity;
 	pwr_eff = ps->pwr_eff + static_pwr_eff;
 
 	if (trace_sched_calc_pwr_eff_enabled())
