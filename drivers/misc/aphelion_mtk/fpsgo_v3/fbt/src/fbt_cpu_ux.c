@@ -219,10 +219,13 @@ static void fbt_ux_set_cap(struct render_info *thr, int min_cap, int max_cap)
 	char *local_dep_str = NULL;
 	struct fpsgo_loading *local_dep_arr = NULL;
 	int ret = 0;
+	bool trace_on = fpsgo_main_trace_is_enabled();
 
-	local_dep_str = kcalloc(MAX_DEP_NUM + 1, 7 * sizeof(char), GFP_KERNEL);
-	if (!local_dep_str)
-		goto out;
+	if (unlikely(trace_on)) {
+		local_dep_str = kcalloc(MAX_DEP_NUM + 1, 7 * sizeof(char), GFP_KERNEL);
+		if (!local_dep_str)
+			trace_on = false;
+	}
 
 	local_dep_arr = kcalloc(MAX_DEP_NUM, sizeof(struct fpsgo_loading), GFP_KERNEL);
 	if (!local_dep_arr)
@@ -236,16 +239,19 @@ static void fbt_ux_set_cap(struct render_info *thr, int min_cap, int max_cap)
 
 		fbt_set_per_task_cap(local_dep_arr[i].pid, min_cap, max_cap, 1024);
 
-		if (strlen(local_dep_str) == 0)
-			ret = snprintf(temp, sizeof(temp), "%d", local_dep_arr[i].pid);
-		else
-			ret = snprintf(temp, sizeof(temp), ",%d", local_dep_arr[i].pid);
+		if (unlikely(trace_on)) {
+			if (local_dep_str[0] == '\0')
+				ret = snprintf(temp, sizeof(temp), "%d", local_dep_arr[i].pid);
+			else
+				ret = snprintf(temp, sizeof(temp), ",%d", local_dep_arr[i].pid);
 
-		if (ret > 0 && strlen(local_dep_str) + strlen(temp) < 256)
-			strncat(local_dep_str, temp, strlen(temp));
+			if (ret > 0 && strlen(local_dep_str) + strlen(temp) < 256)
+				strncat(local_dep_str, temp, strlen(temp));
+		}
 	}
 
-	fpsgo_main_trace("[%d] dep-list %s", thr->pid, local_dep_str);
+	if (unlikely(trace_on))
+		fpsgo_main_trace("[%d] dep-list %s", thr->pid, local_dep_str);
 
 out:
 	kfree(local_dep_str);
@@ -744,11 +750,11 @@ void __exit fbt_cpu_ux_exit(void)
 
 int __init fbt_cpu_ux_init(void)
 {
-	fpsgo_ux_gcc_enable = 0;
+	fpsgo_ux_gcc_enable = 1;
 	sbe_rescue_enable = fbt_get_default_sbe_rescue_enable();
 	sbe_rescuing_frame_id = -1;
 	sbe_rescuing_frame_id_legacy = -1;
-	sbe_enhance_f = 50;
+	sbe_enhance_f = 65;
 	ux_scroll_policy_type = fbt_get_ux_scroll_policy_type();
 	set_ux_uclampmin = 0;
 	set_ux_uclampmax = 0;

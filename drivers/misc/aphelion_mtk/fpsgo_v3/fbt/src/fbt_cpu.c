@@ -2349,10 +2349,10 @@ void fbt_set_min_cap_locked(struct render_info *thr, int min_cap,
 				|| loading_enable || separate_aa_final || boost_VIP_final)
 		fbt_query_dep_list_loading(thr);
 
-	dep_str = kcalloc(size + 1, MAX_PID_DIGIT * sizeof(char),
-				GFP_KERNEL);
-	if (!dep_str)
-		goto EXIT;
+	if (unlikely(fpsgo_main_trace_is_enabled())) {
+		dep_str = kcalloc(size + 1, MAX_PID_DIGIT * sizeof(char),
+					GFP_KERNEL);
+	}
 
 	for (i = 0; i < thr->dep_valid_size; i++) {
 		thr->dep_arr[i].rmidx = 0;
@@ -2464,17 +2464,20 @@ void fbt_set_min_cap_locked(struct render_info *thr, int min_cap,
 		fbt_set_task_ls(set_ls_final, ls_groupmask_final, fl->pid,
 			fl->heavyidx, &fl->ori_ls);
 
-		if (strlen(dep_str) == 0)
-			print_ret = snprintf(temp, sizeof(temp), "%d", fl->pid);
-		else
-			print_ret = snprintf(temp, sizeof(temp), ",%d", fl->pid);
+		if (unlikely(dep_str)) {
+			if (dep_str[0] == '\0')
+				print_ret = snprintf(temp, sizeof(temp), "%d", fl->pid);
+			else
+				print_ret = snprintf(temp, sizeof(temp), ",%d", fl->pid);
 
-		if (print_ret > 0 &&
-			(strlen(dep_str) + strlen(temp) < MAIN_LOG_SIZE))
-			strncat(dep_str, temp, strlen(temp));
+			if (print_ret > 0 &&
+				(strlen(dep_str) + strlen(temp) < MAIN_LOG_SIZE))
+				strncat(dep_str, temp, strlen(temp));
+		}
 	}
 
-	fpsgo_main_trace("[%d] dep-list %s", thr->pid, dep_str);
+	if (unlikely(dep_str))
+		fpsgo_main_trace("[%d] dep-list %s", thr->pid, dep_str);
 	fpsgo_systrace_c_fbt(thr->pid, thr->buffer_id,
 		min_cap,	"perf idx");
 	fpsgo_systrace_c_fbt(thr->pid, thr->buffer_id,
@@ -9493,14 +9496,14 @@ int __init fbt_cpu_init(void)
 
 	cluster_num = fpsgo_arch_nr_clusters();
 	nr_freq_cpu = fpsgo_arch_nr_max_opp_cpu();
-	bhr = 0;
-	bhr_opp = 0;
+	bhr = 5;
+	bhr_opp = 1;
 	bhr_opp_l = fbt_get_l_min_bhropp();
 	isolation_limit_cap = 1;
 	rescue_enable = DEFAULT_RESCUE_ENABLE;
 	rescue_opp_c = (nr_freq_cpu - 1);
 	rescue_opp_f = 3;
-	rescue_percent = DEF_RESCUE_PERCENT;
+	rescue_percent = 50;
 	min_rescue_percent = 10;
 	short_rescue_ns = DEF_RESCUE_NS_TH;
 	short_min_rescue_p = 0;
@@ -9508,7 +9511,7 @@ int __init fbt_cpu_init(void)
 	deqtime_bound = TIME_3MS;
 	loading_th = 0;
 	sampling_period_MS = 128;
-	rescue_enhance_f = 25;
+	rescue_enhance_f = 40;
 	rescue_second_enhance_f = 100;
 	loading_adj_cnt = fbt_get_default_adj_count();
 	loading_debnc_cnt = 20;
@@ -9519,7 +9522,7 @@ int __init fbt_cpu_init(void)
 	rescue_second_time = 1;
 	rescue_second_group = 1;
 	rescue_second_copp = nr_freq_cpu - 1;
-	boost_VIP = 0;
+	boost_VIP = 1;
 	RT_prio1 = 12;
 	RT_prio2 = 11;
 	RT_prio3 = 10;

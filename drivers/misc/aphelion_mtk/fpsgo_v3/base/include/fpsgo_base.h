@@ -500,6 +500,7 @@ void fpsgo_ctrl2base_get_cam_pid(int cmd, int *pid);
 void fpsgo_ctrl2base_get_cam_perf(int tgid, int *rtid, int *blc);
 void fpsgo_ctrl2base_notify_cam_close(void);
 void fpsgo_main_trace(const char *fmt, ...);
+bool fpsgo_main_trace_is_enabled(void);
 void fpsgo_clear_uclamp_boost(void);
 void fpsgo_clear_llf_cpu_policy(void);
 void fpsgo_del_linger(struct render_info *thr);

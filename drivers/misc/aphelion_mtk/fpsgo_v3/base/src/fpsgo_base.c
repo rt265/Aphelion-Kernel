@@ -733,6 +733,11 @@ void __fpsgo_systrace_e(int type)
 	__fpsgo_systrace_print(type, buf2);
 }
 
+bool fpsgo_main_trace_is_enabled(void)
+{
+	return trace_fpsgo_main_trace_enabled();
+}
+
 void fpsgo_main_trace(const char *fmt, ...)
 {
 	char log[256];

@@ -55,7 +55,7 @@ static int dfps_ceiling = DEFAULT_DFPS;
 static int min_fps_limit = CFG_MIN_FPS_LIMIT;
 static int QUANTILE = 50;
 static int margin_mode = 2;
-static int margin_mode_dbnc_a = 6;
+static int margin_mode_dbnc_a = 3;
 static int margin_mode_dbnc_b = 1;
 static int fps_reset_tolerence = DEFAULT_RESET_TOLERENCE;
 static int condition_get_fps;

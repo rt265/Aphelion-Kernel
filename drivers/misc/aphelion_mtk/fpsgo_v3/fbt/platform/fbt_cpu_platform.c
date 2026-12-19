@@ -171,7 +171,8 @@ void fbt_set_per_task_cap(int pid, unsigned int min_blc,
 		attr.sched_util_max = -1;
 	} else {
 		attr.sched_util_min = (min_blc_1024 << 10) / 1280;
-		attr.sched_util_max = (max_blc_1024 << 10) / 1280;
+		attr.sched_util_max = (max_blc >= 100 && max_util == 1024U) ?
+			1024U : ((max_blc_1024 << 10) / 1280);
 	}
 
 	if (pid < 0)
