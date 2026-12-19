@@ -87,11 +87,11 @@ static enum gpu_dvfs_policy_state g_policy_state = POLICY_STATE_INIT;
 static enum gpu_dvfs_policy_state g_prev_policy_state = POLICY_STATE_INIT;
 
 #if IS_ENABLED(CONFIG_MTK_GPU_APO_SUPPORT)
-#define GED_APO_THRESHOLD_US 2000
-#define GED_APO_LP_THRESHOLD_US 4000
+#define GED_APO_THRESHOLD_US 8000
+#define GED_APO_LP_THRESHOLD_US 12000
 
-#define GED_APO_THR_NS 2000000
-#define GED_APO_WAKEUP_THR_NS (GED_APO_THR_NS + 1000000)
+#define GED_APO_THR_NS 8000000
+#define GED_APO_WAKEUP_THR_NS (GED_APO_THR_NS + 2000000)
 
 #define GED_APO_LONG_WAKEUP_THR_NS 100000000
 static spinlock_t g_sApoLock;

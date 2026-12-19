@@ -866,7 +866,7 @@ static GED_BOOL ged_kpi_update_same_pid_target_fps_fcn(unsigned long ulID,
 {
 	struct GED_KPI_HEAD *psHead = (struct GED_KPI_HEAD *) pvoid;
 	/* Skip UX BQ */
-	if (last_ux_head && g_is_ux_fps_set && g_max_core_num == SHADER_CORE_NUM)
+	if (last_ux_head && g_is_ux_fps_set && g_max_core_num >= SHADER_CORE_NUM)
 		return GED_TRUE;
 
 	if (psHead && g_latest_fps_pid) {
@@ -1704,9 +1704,9 @@ static void ged_kpi_work_cb(struct work_struct *psWork)
 			int target_fps = target_FPS & 0x000000ff;
 
 			if (ulID == GED_FPSGO_UX_BQ_ID && main_head &&
-				g_max_core_num == SHADER_CORE_NUM) {
+				g_max_core_num >= SHADER_CORE_NUM) {
 				//Remember UX BQ to avoid target fps affected by other BQ.
-				if (target_fps > 85 && target_fps <= 120) {
+				if (target_fps > 85 && target_fps <= 144) {
 					last_ux_head = main_head;
 					g_is_ux_fps_set = 1;
 				} else {

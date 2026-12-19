@@ -491,6 +491,7 @@ static unsigned int gpu_util_history_query_loading(unsigned int window_size_us)
 	int his_idx = 0;
 	int i = 0;
 
+	loading_mode = ged_get_dvfs_loading_mode();
 	for (i = cidx; i > pre_idx; i--) {
 		// ring buffer index wrapping
 		if (i >= 0)
@@ -500,7 +501,6 @@ static unsigned int gpu_util_history_query_loading(unsigned int window_size_us)
 		util_ex = &g_util_hs.util_data[his_idx];
 
 		// calculate loading based on different loading mode
-		loading_mode = ged_get_dvfs_loading_mode();
 		if (loading_mode == LOADING_MAX_3DTA_COM) {
 			his_loading = MAX(util_ex->util_3d, util_ex->util_ta) +
 				util_ex->util_compute;
@@ -1016,11 +1016,7 @@ bool ged_dvfs_gpu_freq_commit(unsigned long ui32NewFreqID,
 			 * in previous execution period
 			 * Does this fatal for precision?
 			 */
-			ged_log_buf_print2(ghLogBuf_DVFS, GED_LOG_ATTR_TIME,
-					"[GED_K] new freq ID committed: idx=%lu type=%u, g_type=%u",
-					ui32NewFreqID, eCommitType, g_CommitType);
 			if (bCommited == true) {
-				ged_log_buf_print(ghLogBuf_DVFS, "[GED_K] committed true");
 				g_ui32PreFreqID = ui32CurFreqID;
 
 				// For update opp logs
@@ -1032,36 +1028,41 @@ bool ged_dvfs_gpu_freq_commit(unsigned long ui32NewFreqID,
 			}
 		}
 
-		if (ged_is_fdvfs_support()
-			&& is_fb_dvfs_triggered && is_fdvfs_enable()) {
-			memset(batch_freq, 0, sizeof(batch_freq));
-			avg_freq = mtk_gpueb_sysram_batch_read(BATCH_MAX_READ_COUNT,
-						batch_freq, BATCH_STR_SIZE);
+		if (trace_tracing_mark_write_enabled() ||
+		    trace_GPU_DVFS__Frequency_enabled()) {
+			if (ged_is_fdvfs_support()
+				&& is_fb_dvfs_triggered && is_fdvfs_enable()) {
+				memset(batch_freq, 0, sizeof(batch_freq));
+				avg_freq = mtk_gpueb_sysram_batch_read(BATCH_MAX_READ_COUNT,
+							batch_freq, BATCH_STR_SIZE);
 
-			trace_tracing_mark_write(5566, "gpu_freq", avg_freq);
+				trace_tracing_mark_write(5566, "gpu_freq", avg_freq);
 
-			trace_GPU_DVFS__Frequency(avg_freq,
-				gpufreq_get_cur_freq(TARGET_DEFAULT) / 1000,
-				gpufreq_get_cur_freq(TARGET_GPU) / 1000);
-		} else {
-			trace_tracing_mark_write(5566, "gpu_freq",
-				(long long) ged_get_cur_stack_freq() / 1000);
+				trace_GPU_DVFS__Frequency(avg_freq,
+					gpufreq_get_cur_freq(TARGET_DEFAULT) / 1000,
+					gpufreq_get_cur_freq(TARGET_GPU) / 1000);
+			} else {
+				trace_tracing_mark_write(5566, "gpu_freq",
+					(long long) ged_get_cur_stack_freq() / 1000);
 
-			trace_GPU_DVFS__Frequency(ged_get_cur_stack_freq() / 1000,
-				ged_get_cur_real_stack_freq() / 1000, ged_get_cur_top_freq() / 1000);
+				trace_GPU_DVFS__Frequency(ged_get_cur_stack_freq() / 1000,
+					ged_get_cur_real_stack_freq() / 1000, ged_get_cur_top_freq() / 1000);
+			}
 		}
 
-		trace_tracing_mark_write(5566, "gpu_freq_ceil",
-			(long long) ged_get_freq_by_idx(ui32CeilingID) / 1000);
-		trace_tracing_mark_write(5566, "gpu_freq_floor",
-			(long long) ged_get_freq_by_idx(ui32FloorID) / 1000);
-		trace_tracing_mark_write(5566, "limitter_ceil",
-			ged_get_cur_limiter_ceil());
-		trace_tracing_mark_write(5566, "limitter_floor",
-			ged_get_cur_limiter_floor());
-		trace_tracing_mark_write(5566, "commit_type", eCommitType);
-		if (dcs_get_adjust_support() % 2 != 0)
-			trace_tracing_mark_write(5566, "preserve", g_force_disable_dcs);
+		if (trace_tracing_mark_write_enabled()) {
+			trace_tracing_mark_write(5566, "gpu_freq_ceil",
+				(long long) ged_get_freq_by_idx(ui32CeilingID) / 1000);
+			trace_tracing_mark_write(5566, "gpu_freq_floor",
+				(long long) ged_get_freq_by_idx(ui32FloorID) / 1000);
+			trace_tracing_mark_write(5566, "limitter_ceil",
+				ged_get_cur_limiter_ceil());
+			trace_tracing_mark_write(5566, "limitter_floor",
+				ged_get_cur_limiter_floor());
+			trace_tracing_mark_write(5566, "commit_type", eCommitType);
+			if (dcs_get_adjust_support() % 2 != 0)
+				trace_tracing_mark_write(5566, "preserve", g_force_disable_dcs);
+		}
 
 		policy_state = ged_get_policy_state();
 
@@ -1167,11 +1168,7 @@ bool ged_dvfs_gpu_freq_dual_commit(unsigned long stackNewFreqID,
 		 * in previous execution period
 		 * Does this fatal for precision?
 		 */
-		ged_log_buf_print2(ghLogBuf_DVFS, GED_LOG_ATTR_TIME,
-				"[GED_K] new freq ID committed: idx=%lu type=%u, g_type=%u",
-				stackNewFreqID, eCommitType, g_CommitType);
 		if (bCommited == true) {
-			ged_log_buf_print(ghLogBuf_DVFS, "[GED_K] committed true");
 			g_ui32PreFreqID = ui32CurFreqID;
 
 			// For update opp logs
@@ -1183,36 +1180,41 @@ bool ged_dvfs_gpu_freq_dual_commit(unsigned long stackNewFreqID,
 		}
 	}
 
-	if (ged_is_fdvfs_support()
-		&& is_fb_dvfs_triggered && is_fdvfs_enable()) {
-		memset(batch_freq, 0, sizeof(batch_freq));
-		avg_freq = mtk_gpueb_sysram_batch_read(BATCH_MAX_READ_COUNT,
-					batch_freq, BATCH_STR_SIZE);
+	if (trace_tracing_mark_write_enabled() ||
+	    trace_GPU_DVFS__Frequency_enabled()) {
+		if (ged_is_fdvfs_support()
+			&& is_fb_dvfs_triggered && is_fdvfs_enable()) {
+			memset(batch_freq, 0, sizeof(batch_freq));
+			avg_freq = mtk_gpueb_sysram_batch_read(BATCH_MAX_READ_COUNT,
+						batch_freq, BATCH_STR_SIZE);
 
-		trace_tracing_mark_write(5566, "gpu_freq", avg_freq);
+			trace_tracing_mark_write(5566, "gpu_freq", avg_freq);
 
-		trace_GPU_DVFS__Frequency(avg_freq,
-			gpufreq_get_cur_freq(TARGET_DEFAULT) / 1000,
-			gpufreq_get_cur_freq(TARGET_GPU) / 1000);
-	} else {
-		trace_tracing_mark_write(5566, "gpu_freq",
-			(long long) ged_get_cur_stack_freq() / 1000);
+			trace_GPU_DVFS__Frequency(avg_freq,
+				gpufreq_get_cur_freq(TARGET_DEFAULT) / 1000,
+				gpufreq_get_cur_freq(TARGET_GPU) / 1000);
+		} else {
+			trace_tracing_mark_write(5566, "gpu_freq",
+				(long long) ged_get_cur_stack_freq() / 1000);
 
-		trace_GPU_DVFS__Frequency(ged_get_cur_stack_freq() / 1000,
-			ged_get_cur_real_stack_freq() / 1000, ged_get_cur_top_freq() / 1000);
+			trace_GPU_DVFS__Frequency(ged_get_cur_stack_freq() / 1000,
+				ged_get_cur_real_stack_freq() / 1000, ged_get_cur_top_freq() / 1000);
+		}
 	}
 
-	trace_tracing_mark_write(5566, "gpu_freq_ceil",
-		(long long) ged_get_freq_by_idx(ui32CeilingID) / 1000);
-	trace_tracing_mark_write(5566, "gpu_freq_floor",
-		(long long) ged_get_freq_by_idx(ui32FloorID) / 1000);
-	trace_tracing_mark_write(5566, "limitter_ceil",
-		ged_get_cur_limiter_ceil());
-	trace_tracing_mark_write(5566, "limitter_floor",
-		ged_get_cur_limiter_floor());
-	trace_tracing_mark_write(5566, "commit_type", eCommitType);
-	if (dcs_get_adjust_support() % 2 != 0)
-		trace_tracing_mark_write(5566, "preserve", g_force_disable_dcs);
+	if (trace_tracing_mark_write_enabled()) {
+		trace_tracing_mark_write(5566, "gpu_freq_ceil",
+			(long long) ged_get_freq_by_idx(ui32CeilingID) / 1000);
+		trace_tracing_mark_write(5566, "gpu_freq_floor",
+			(long long) ged_get_freq_by_idx(ui32FloorID) / 1000);
+		trace_tracing_mark_write(5566, "limitter_ceil",
+			ged_get_cur_limiter_ceil());
+		trace_tracing_mark_write(5566, "limitter_floor",
+			ged_get_cur_limiter_floor());
+		trace_tracing_mark_write(5566, "commit_type", eCommitType);
+		if (dcs_get_adjust_support() % 2 != 0)
+			trace_tracing_mark_write(5566, "preserve", g_force_disable_dcs);
+	}
 
 	policy_state = ged_get_policy_state();
 
