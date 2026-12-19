@@ -220,6 +220,7 @@ jobs:
           mkdir -p "$CCACHE_DIR" "$THINLTO_CACHE_DIR"
           ccache -M "${CCACHE_MAX_GIB}G" >/dev/null
           ccache -o compression=true >/dev/null
+          ccache -o sloppiness=include_file_mtime,include_file_ctime >/dev/null
           ccache -z >/dev/null
           cpu=$(nproc)
           mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
@@ -275,7 +276,7 @@ jobs:
           export PATH="$TOOLCHAIN_DIR/bin:$PATH"
           start=$(date +%s)
           out="$GITHUB_WORKSPACE/out"
-          OUT="$out" JOBS="${BUILD_JOBS}" CC="ccache clang" \
+          OUT="$out" JOBS="${BUILD_JOBS}" PAHOLE_JOBS="${BUILD_JOBS}" CC="ccache clang" \
             THINLTO_CACHE_DIR="$THINLTO_CACHE_DIR" \
             scripts/build_aphelion_native.sh --target Image \
             2>&1 | tee ci-out/logs/build.log

@@ -77,6 +77,7 @@ echo "  JOBS:    ${JOBS}"
 #         (skips Pass-1 final vmlinux/BTF link and unused in-tree .ko builds)
 # ---------------------------------------------------------------------------
 if [[ "${SKIP_PASS1}" -eq 0 ]]; then
+	p1_start=$(date +%s)
 	echo ">>> [Pass 1] Configuring and building base vmlinux.o + Module.symvers..."
 	mkdir -p "${OUT}"
 	if [[ ! -f "${OUT}/.config" || "${SRCTREE}/arch/arm64/configs/${DEFCONFIG}" -nt "${OUT}/.config" ]]; then
@@ -91,6 +92,7 @@ if [[ "${SKIP_PASS1}" -eq 0 ]]; then
 	if [[ -f "${OUT}/vmlinux.symvers" ]]; then
 		cp -f "${OUT}/vmlinux.symvers" "${OUT}/Module.symvers"
 	fi
+	echo ">>> [Pass 1] Done in $(( $(date +%s) - p1_start ))s"
 fi
 
 if [[ ! -f "${OUT}/Module.symvers" ]]; then
@@ -114,6 +116,7 @@ fi
 # ---------------------------------------------------------------------------
 # Pass 2: build 6 MT6897 replacement modules in dependency order
 # ---------------------------------------------------------------------------
+p2_start=$(date +%s)
 echo ">>> [Pass 2] Building 6 MT6897 native modules..."
 rm -rf "${STAGE_DIR}" "${SYMVERS_DIR}"
 mkdir -p "${STAGE_DIR}" "${SYMVERS_DIR}"
@@ -284,12 +287,14 @@ build_and_stage nt36532 "${SRCTREE}/driver" "${SYMVERS_DIR}/cumulative.symvers" 
 echo ">>> Staged native modules summary:"
 ls -lh "${STAGE_DIR}"/*.ko.zst
 du -ch "${STAGE_DIR}"/*.ko.zst | tail -n 1
+echo ">>> [Pass 2] Done in $(( $(date +%s) - p2_start ))s"
 
 # ---------------------------------------------------------------------------
 # Pass 3: Re-link vmlinux + Image (or Image.gz) with embedded .ko.zst blobs
 # ---------------------------------------------------------------------------
 if [[ "${SKIP_PASS3}" -eq 0 ]]; then
-	echo ">>> [Pass 3] Re-linking vmlinux + ${PASS3_TARGET} with embedded .ko.zst blobs..."
+	p3_start=$(date +%s)
+echo ">>> [Pass 3] Re-linking vmlinux + ${PASS3_TARGET} with embedded .ko.zst blobs..."
 	"${SRCTREE}/scripts/config" --file "${OUT}/.config" \
 		--enable CONFIG_APHELION_NATIVE_MODS \
 		--set-str CONFIG_APHELION_NATIVE_MODS_DIR "${STAGE_DIR}"
@@ -304,4 +309,5 @@ if [[ "${SKIP_PASS3}" -eq 0 ]]; then
 		echo "ERROR: ${PASS3_TARGET} (${IMG_SIZE} B) exceeds safe 62 MiB threshold for 64 MiB boot partition" >&2
 		exit 1
 	fi
+	echo ">>> [Pass 3] Done in $(( $(date +%s) - p3_start ))s"
 fi
