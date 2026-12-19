@@ -638,6 +638,9 @@ static struct elevator_type *elevator_get_default(struct request_queue *q)
 	if (q->tag_set->flags & BLK_MQ_F_NO_SCHED_BY_DEFAULT)
 		return NULL;
 
+	if (IS_ENABLED(CONFIG_MQ_IOSCHED_DEFAULT_ADIOS))
+		return elevator_get(q, "adios", false);
+
 	if (q->nr_hw_queues != 1 &&
 	    !blk_mq_is_shared_tags(q->tag_set->flags))
 		return NULL;
