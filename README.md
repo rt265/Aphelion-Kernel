@@ -18,6 +18,10 @@
 
 The kernel tree is aligned directly with Google's official Android Common Kernel (ACK) **`android14-6.1-lts`**, ensuring absolute compliance with Android's frozen Kernel Module Interface (KMI) and 100% binary ABI compatibility with stock MediaTek hardware drivers.
 
+> [!NOTE]
+>
+> This fork also uses/references features from Evans Mike's [Optimistic GKI Kernel](https://github.com/etnperlong/android_gki_kernel_6.1_optimistic), such as [Re-Kernel](https://github.com/Sakion-Team/Re-Kernel) and other optimizations. Thanks to the community 💖
+
 ## Build Information
 
 | Component | Details |
