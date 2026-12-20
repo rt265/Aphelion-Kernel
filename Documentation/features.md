@@ -9,7 +9,7 @@ A comprehensive catalog of modifications, security hardening, container prerequi
 ### BakaSU / ReSukiSU (`v4.2.0-rc3`) & FinaSU Integration
 - **Engine:** Integrated `KernelSU` (`BakaSU` `aphelion-main`) with dynamic UAPI 3–7 negotiation, FinaSU UAPI 7 (`KSU_IOCTL_GET_UID_POLICY_SNAPSHOT`, `KSU_IOCTL_GET_UID_POLICY_EVENT_FD`, `KSU_IOCTL_CHECK_FASTBOOTD`), FinaSU helpers (`finasu_dynamic_manager`, `finasu_uts_view`, `finasu_mount_view_filter`, `finasu_net_isolate`), modular `selinux_hide`, `module_blacklist`, and `preinit`.
 - **SUSFS v2.4.0 Integration:** Kernel-level inline hooks for hiding mount namespaces, process paths, open redirects, kernel status, symbols, cmdline/bootconfig, AVC log spoofing, and priority/ioprio/sus_path UID filtering (`sus_mount`, `sus_path`, `sus_kstat`, `sus_map`, `open_redirect`, `PRIORITY_UID_FILTER`, `sus_path_uid_filter`).
-- **NoMount v2.3.1 Integration (`CONFIG_NOMOUNT=y`):** Self-contained VFS path redirection subsystem (`fs/nomount/`) using key-type registration and superblock/inode/file operation wrapping without invasive core VFS struct changes.
+- **NoMount v2.4.0 Integration (`CONFIG_NOMOUNT=y`):** Self-contained VFS path redirection subsystem (`fs/nomount/`) using key-type registration and superblock/inode/file operation wrapping without invasive core VFS struct changes.
 - **Multi-Manager Support:** Native certificate verification & per-manager feature/UAPI negotiation for:
   - **BakaSU / ReSukiSU** (`d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64`, UAPI 6–7)
   - **FinaSU (`LyraVoid/FinaSU`)** (`2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458` + `finasu_dynamic_manager`, UAPI 5–7)
