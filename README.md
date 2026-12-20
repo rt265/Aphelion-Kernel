@@ -28,9 +28,9 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 | --- | --- |
 | Target Device | Lenovo Idea Tab Pro (TB373FU / MT6897 / Dimensity 8300) |
 | Architecture | ARM64 (`aarch64`) |
-| Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.183 LTS) |
-| Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git) |
-| Status | Verified on-device (TB373FU); all 473 vendor modules active |
+| Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.195 LTS) |
+| Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, LTO+Polly+PGO+BOLT+O3) |
+| Status | Build-verified with Neutron Clang 06092026; on-device validation pending |
 | Active Display Mode | 1840 x 2944 @ 144.0 Hz |
 | Shipped Asset | `boot.img` only (67,108,864 bytes, AVB signed) |
 
@@ -166,15 +166,49 @@ If the device fails to boot:
 
 ## Building from Source
 
-Build the kernel using the optimized build and release script inside WSL:
+### Prerequisites
+
+- Linux x86-64 or WSL 2 (Ubuntu 22.04+); keep source and output on native ext4, not `/mnt/c/`.
+- Host packages: `bc bison flex libssl-dev libelf-dev libncurses-dev cpio kmod rsync python3 pahole ccache build-essential ca-certificates curl patch zip unzip xz-utils zstd tar gzip`
+
+### Toolchain (Neutron Clang 06092026)
+
+This tree has migrated from AOSP Clang 17 (`clang-r487747c`) to [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git). Install the pinned archive and verify its SHA-256:
 
 ```bash
-make ARCH=arm64 LLVM=1 aphelion_defconfig && make -j$(nproc) ARCH=arm64 LLVM=1 Image
+mkdir -p "$HOME/toolchains/neutron-clang"
+archive="/tmp/neutron-clang-06092026.tar.zst"
+curl --fail --show-error --location --retry 3 --retry-delay 5 \
+  "https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/06092026/neutron-clang-06092026.tar.zst" \
+  -o "$archive"
+echo "531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30  $archive" | sha256sum -c -
+tar --zstd -xf "$archive" -C "$HOME/toolchains/neutron-clang"
+rm -f "$archive"
+export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 ```
 
-- Toolchain: [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, `/root/toolchains/neutron-clang/bin`).
-- Configuration: `arch/arm64/configs/aphelion_defconfig` (overlay: `arch/arm64/configs/aphelion_release.config`).
-- Object caching: Intermediate `.o` files are preserved in `out/` for sub-15 second incremental rebuilds.
+### Build Commands
+
+Run the 3-pass native build script to produce `Image` with all 6 source-built MT6897 modules embedded:
+
+```bash
+export ARCH=arm64
+export LOCALVERSION=+
+OUT=out scripts/build_aphelion_native.sh --target Image
+```
+
+Or build only the standalone kernel `Image`:
+
+```bash
+make ARCH=arm64 LLVM=1 O=out aphelion_defconfig
+make ARCH=arm64 LLVM=1 O=out olddefconfig
+make -j"$(nproc)" ARCH=arm64 LLVM=1 O=out Image
+```
+
+- **Toolchain enforcement:** CI downloads the pinned Neutron Clang `06092026` archive, verifies its SHA-256, checks that `clang --version` reports LLVM 24.0.0git, and uses separate toolchain/ccache/ThinLTO cache keys.
+- **Configuration:** `arch/arm64/configs/aphelion_defconfig` (overlay: `arch/arm64/configs/aphelion_release.config`).
+- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) supports manual `flashable` (AnyKernel3 ZIP) and `image_only` builds with the pinned toolchain.
+- **Object caching:** Intermediate `.o` files are preserved in `out/` for fast incremental rebuilds.
 
 For detailed compilation instructions, see [Documentation/build.md](Documentation/build.md).
 
