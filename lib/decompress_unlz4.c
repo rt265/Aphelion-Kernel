@@ -7,7 +7,7 @@
 
 #ifdef STATIC
 #define PREBOOT
-#include "lz4/lz4_decompress.c"
+#include "lz4/lz4_decompress_kernel.c"
 #else
 #include <linux/decompress/unlz4.h>
 #endif
