@@ -7,6 +7,7 @@
 #define __GED_DVFS_H__
 
 #include <linux/types.h>
+#include <linux/minmax.h>
 #include "ged_type.h"
 
 #define GED_DVFS_UM_CAL      1

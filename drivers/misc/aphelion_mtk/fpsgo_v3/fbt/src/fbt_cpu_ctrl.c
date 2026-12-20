@@ -13,6 +13,7 @@
 #include <linux/cpufreq.h>
 #include <linux/pm_qos.h>
 #include <linux/module.h>
+#include <linux/minmax.h>
 #include <linux/cpufreq.h>
 #include <mt-plat/fpsgo_common.h>
 #include "fpsgo_base.h"
@@ -21,8 +22,12 @@
 
 /*--------------------------------------------*/
 
+#ifndef MAX
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+#ifndef MIN
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#endif
 
 
 struct FBT_CPU_CTRL_NOTIFIER_PUSH_TAG {

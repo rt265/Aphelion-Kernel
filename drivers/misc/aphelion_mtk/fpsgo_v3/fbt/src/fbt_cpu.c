@@ -11,6 +11,7 @@
 #include <linux/kallsyms.h>
 #include <linux/miscdevice.h>
 #include <linux/module.h>
+#include <linux/minmax.h>
 #include <linux/poll.h>
 #include <linux/proc_fs.h>
 #include <linux/wait.h>
@@ -112,8 +113,12 @@
 #define FPSGO_BAFFINITY_TOTAL 7
 
 
+#ifndef MAX
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+#ifndef MIN
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#endif
 
 #define SEQ_printf(m, x...)\
 do {\

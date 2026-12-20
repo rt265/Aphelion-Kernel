@@ -11,6 +11,7 @@
 #include <linux/printk.h>
 #include <linux/timer.h>
 #include <linux/types.h>
+#include <linux/minmax.h>
 #include <linux/workqueue.h>
 
 /****************************************************************************
@@ -18,8 +19,12 @@
  ****************************************************************************/
 #define IDD_TBL_DBG
 
+#ifndef MAX
 #define MAX(a, b)			((a) >= (b) ? (a) : (b))
+#endif
+#ifndef MIN
 #define MIN(a, b)			((a) >= (b) ? (b) : (a))
+#endif
 
 #define SWPM_OPS (swpm_m.plat_ops)
 
