@@ -17,10 +17,8 @@ else
 fi
 
 # Clang Toolchain Auto-detection
-if [ -d "$HOME/toolchains/clang-r487747c/bin" ]; then
-    CLANG_DIR="$HOME/toolchains/clang-r487747c/bin"
-elif [ -d "/usr/lib/llvm-17/bin" ]; then
-    CLANG_DIR="/usr/lib/llvm-17/bin"
+if [ -d "$HOME/toolchains/neutron-clang/bin" ]; then
+    CLANG_DIR="$HOME/toolchains/neutron-clang/bin"
 else
     CLANG_DIR="/usr/bin"
 fi

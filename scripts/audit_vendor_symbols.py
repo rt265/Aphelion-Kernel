@@ -27,7 +27,9 @@ DEFAULT_MODULE_DIRS = [
     "/mnt/c/Users/Namit/Downloads/Aphelion-Kernel/rev/system_dlkm/lib/modules",
 ]
 
-TOOLCHAIN_NM = "/root/toolchains/clang-r487747c/bin/llvm-nm"
+TOOLCHAIN_NM_NEUTRON = os.path.expanduser("~/toolchains/neutron-clang/bin/llvm-nm")
+TOOLCHAIN_NM_ROOT_NEUTRON = "/root/toolchains/neutron-clang/bin/llvm-nm"
+TOOLCHAIN_NM = TOOLCHAIN_NM_NEUTRON
 
 # Symbols already known to be unresolved against this kernel, recorded so the
 # audit is a ratchet: a NEW unresolved symbol fails the build, a known one is
@@ -40,9 +42,10 @@ EXPECTED_OFF = ["CONFIG_SLUB_DEBUG", "CONFIG_WQ_WATCHDOG", "CONFIG_PM_DEBUG"]
 
 
 def find_nm():
-    """Prefer the build toolchain's llvm-nm, fall back to PATH."""
-    if os.access(TOOLCHAIN_NM, os.X_OK):
-        return TOOLCHAIN_NM
+    """Prefer the Neutron Clang toolchain's llvm-nm, fall back to PATH."""
+    for candidate in (TOOLCHAIN_NM_NEUTRON, TOOLCHAIN_NM_ROOT_NEUTRON):
+        if os.access(candidate, os.X_OK):
+            return candidate
     found = shutil.which("llvm-nm")
     if found:
         return found

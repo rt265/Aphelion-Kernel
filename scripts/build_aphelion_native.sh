@@ -48,9 +48,9 @@ STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
 TARGETS="cpufreq_sugov_ext,scheduler,ged,mali_kbase_mt6897_r44,mtk_fpsgo,nt36532"
 
-# Prefer explicit LLVM_BIN or system llvm-17 if clang is not already in PATH
-if [[ -z "${LLVM_BIN:-}" ]] && ! command -v clang >/dev/null 2>&1 && [[ -x /usr/lib/llvm-17/bin/clang ]]; then
-	LLVM_BIN="/usr/lib/llvm-17/bin"
+# Prefer explicit LLVM_BIN or locally installed Neutron Clang if clang is not already in PATH
+if [[ -z "${LLVM_BIN:-}" ]] && ! command -v clang >/dev/null 2>&1 && [[ -x "${HOME}/toolchains/neutron-clang/bin/clang" ]]; then
+	LLVM_BIN="${HOME}/toolchains/neutron-clang/bin"
 fi
 if [[ -n "${LLVM_BIN:-}" ]]; then
 	export PATH="${LLVM_BIN}:${PATH}"

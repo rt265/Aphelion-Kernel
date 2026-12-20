@@ -29,7 +29,7 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 | Target Device | Lenovo Idea Tab Pro (TB373FU / MT6897 / Dimensity 8300) |
 | Architecture | ARM64 (`aarch64`) |
 | Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.183 LTS) |
-| Toolchain | Google AOSP Clang 17 (`clang-r487747c` / LLVM 17.0.2) |
+| Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git) |
 | Status | Verified on-device (TB373FU); all 473 vendor modules active |
 | Active Display Mode | 1840 x 2944 @ 144.0 Hz |
 | Shipped Asset | `boot.img` only (67,108,864 bytes, AVB signed) |
@@ -172,7 +172,7 @@ Build the kernel using the optimized build and release script inside WSL:
 make ARCH=arm64 LLVM=1 aphelion_defconfig && make -j$(nproc) ARCH=arm64 LLVM=1 Image
 ```
 
-- Toolchain: Google AOSP Clang 17 (`/root/toolchains/clang-r487747c/bin`).
+- Toolchain: [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, `/root/toolchains/neutron-clang/bin`).
 - Configuration: `arch/arm64/configs/aphelion_defconfig` (overlay: `arch/arm64/configs/aphelion_release.config`).
 - Object caching: Intermediate `.o` files are preserved in `out/` for sub-15 second incremental rebuilds.
 

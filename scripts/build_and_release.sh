@@ -12,12 +12,20 @@ DEFCONFIG="${DEFCONFIG:-aphelion_defconfig}"
 ARCH="arm64"
 SUBARCH="arm64"
 
-# Use the vendor-validated AOSP compiler, never silently fall back.
-CLANG_DIR="$HOME/toolchains/clang-r487747c/bin"
+# Use the vendor-validated Neutron Clang toolchain, never silently fall back.
+CLANG_DIR="$HOME/toolchains/neutron-clang/bin"
 if [ ! -x "${CLANG_DIR}/clang" ]; then
-    echo "[-] Required AOSP Clang r487747c is missing."
+    echo "[-] Required Neutron Clang 06092026 is missing at ${CLANG_DIR}."
     exit 1
 fi
+CLANG_VERSION_LINE="$("${CLANG_DIR}/clang" --version | head -n 1)"
+case "${CLANG_VERSION_LINE}" in
+    *"Neutron clang version 24.0.0git"*) ;;
+    *)
+        echo "[-] Expected Neutron Clang 06092026 (LLVM 24.0.0git), got: ${CLANG_VERSION_LINE}"
+        exit 1
+        ;;
+esac
 export PATH="${CLANG_DIR}:${PATH}"
 
 # Check for flags

@@ -22,7 +22,7 @@ import zipfile
 
 
 DEFAULT_KERNEL = "/root/Aphelion-Kernel/KernelSU"
-DEFAULT_CLANG = "/root/toolchains/clang-r487747c/bin/clang"
+DEFAULT_CLANG = "/root/toolchains/neutron-clang/bin/clang"
 OPTIONS = None
 CERTIFICATES = (
     ("BAKASU", 0, 0x377, "d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64"),
@@ -1490,8 +1490,8 @@ class HostRegression(unittest.TestCase):
         cls.kernel = Path(OPTIONS.kernel).resolve()
         cls.clang = Path(OPTIONS.clang).resolve()
         version = subprocess.run([str(cls.clang), "--version"], text=True, capture_output=True, check=True).stdout
-        if not all(marker in version for marker in ("Android", "clang version 17.", "r487747c")):
-            raise RuntimeError("Only Google AOSP Clang17 r487747c is allowed")
+        if not all(marker in version for marker in ("Neutron clang version 24.0.0git", "f42c87ba2c70219b1f4ad1f031a5b6a1ea6603fb")):
+            raise RuntimeError("Only Neutron Clang 06092026 (LLVM 24) is allowed")
         cls.temp_context = tempfile.TemporaryDirectory(prefix="ksu-manager-host-", dir="/root")
         cls.addClassCleanup(cls.temp_context.cleanup)
         cls.temp = Path(cls.temp_context.name)
@@ -2019,7 +2019,7 @@ def main():
     global OPTIONS
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--kernel", default=DEFAULT_KERNEL, help="Native KernelSU source directory")
-    parser.add_argument("--clang", default=DEFAULT_CLANG, help="Google AOSP Clang17 r487747c executable")
+    parser.add_argument("--clang", default=DEFAULT_CLANG, help="Neutron Clang 06092026 executable")
     OPTIONS, test_args = parser.parse_known_args()
     runner = unittest.TextTestRunner(stream=sys.stdout, verbosity=2)
     result = unittest.main(argv=[sys.argv[0], *test_args], testRunner=runner, exit=False).result

@@ -4,8 +4,21 @@
 
 - **Host OS:** Windows with WSL 2 (Ubuntu 22.04+) or Linux x86-64.
 - **Filesystem Rule:** All kernel sources and compilation output directories MUST reside strictly on native WSL ext4 (`/root/Aphelion-Kernel` and `/root/Aphelion-Kernel-out`). Never compile across `/mnt/c/`.
-- **Toolchain:** Google AOSP Clang 17 (`clang-r487747c` / LLVM 17.0.2 with PGO+BOLT), AOSP prebuilt commit `425c8149f17c8d9914bf690b4d5abe45a13fb993`. Do not substitute another compiler for release builds.
+- **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git, built from LLVM main with LTO/Polly/PGO/BOLT/O3), installed at `~/toolchains/neutron-clang` (`/root/toolchains/neutron-clang` in WSL). Do not substitute another compiler for release builds.
 - **Kernel baseline:** Linux `6.1.183`, arm64 GKI/ACK tree with `KernelSU` and `Baseband-guard` submodules pinned by `.gitmodules`.
+
+Install the pinned Neutron Clang toolchain (archive SHA-256 `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`):
+
+```bash
+mkdir -p "$HOME/toolchains/neutron-clang"
+archive="/tmp/neutron-clang-06092026.tar.zst"
+curl --fail --show-error --location --retry 3 --retry-delay 5 \
+  "https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/06092026/neutron-clang-06092026.tar.zst" \
+  -o "$archive"
+echo "531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30  $archive" | sha256sum -c -
+tar --zstd -xf "$archive" -C "$HOME/toolchains/neutron-clang"
+rm -f "$archive"
+```
 
 ## 2. Deterministic Build Identity and Vermagic
 
@@ -61,7 +74,7 @@ Or manually:
 export ARCH=arm64
 export SUBARCH=arm64
 export LOCALVERSION=+
-export PATH="/root/toolchains/clang-r487747c/bin:$PATH"
+export PATH="/root/toolchains/neutron-clang/bin:$PATH"
 commit_epoch="$(git log -1 --format=%ct)"
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@${commit_epoch}" '+%a %b %d %H:%M:%S UTC %Y')"
 export KBUILD_BUILD_USER='builder'
@@ -155,13 +168,14 @@ visible.
   byte-compiles `scripts/validate_kmi.py`.
 - **build job:** checks out source, records exact commit/submodules, frees disk
   space, requires >=12 GiB free, installs build dependencies, restores the
-  pinned AOSP Clang toolchain cache, verifies regular files AND symlink targets
-  for the key tools (`clang`, `clang++`, `clang-17`, `lld`, `llvm-ar`,
-  `llvm-nm`, `llvm-objcopy`, `llvm-objdump`, `llvm-readobj`,
-  `llvm-symbolizer`, `AndroidVersion.txt`, and `ld.lld`, `llvm-ranlib`,
-  `llvm-readelf`, `llvm-strip` symlinks), then saves toolchain and ccache with
-  separate `actions/cache/restore` and `actions/cache/save` steps. ccache is
-  saved even after failed compiles.
+  pinned Neutron Clang `06092026` toolchain cache (or downloads the pinned
+  release archive and verifies SHA-256
+  `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`), verifies
+  the key tools (`clang`, `clang++`, `ld.lld`, `lld`, `llvm-ar`, `llvm-nm`,
+  `llvm-objcopy`, `llvm-objdump`, `llvm-readobj`, `llvm-readelf`,
+  `llvm-strip`) and that `clang --version` reports LLVM 24.0.0git, then saves
+  toolchain and ccache with separate `actions/cache/restore` and
+  `actions/cache/save` steps. ccache is saved even after failed compiles.
 - Action pins: `actions/checkout@11d5960a326750d5838078e36cf38b85af677262`
   (v4.4.0), `actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830`
   and `actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830` (v4.3.0),
