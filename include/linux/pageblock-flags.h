@@ -41,22 +41,14 @@ extern unsigned int pageblock_order;
  * Huge pages are a constant size, but don't exceed the maximum allocation
  * granularity.
  */
-#if defined(CONFIG_PAGE_BLOCK_ORDER)
-#define pageblock_order		min_t(unsigned int, HUGETLB_PAGE_ORDER, CONFIG_PAGE_BLOCK_ORDER - 1)
-#else
-#define pageblock_order		min_t(unsigned int, HUGETLB_PAGE_ORDER, MAX_ORDER - 1)
-#endif
+#define pageblock_order		MIN_T(unsigned int, HUGETLB_PAGE_ORDER, PAGE_BLOCK_ORDER - 1)
 
 #endif /* CONFIG_HUGETLB_PAGE_SIZE_VARIABLE */
 
 #else /* CONFIG_HUGETLB_PAGE */
 
 /* If huge pages are not used, group by MAX_ORDER_NR_PAGES */
-#if defined(CONFIG_PAGE_BLOCK_ORDER)
-#define pageblock_order		(CONFIG_PAGE_BLOCK_ORDER - 1)
-#else
-#define pageblock_order		(MAX_ORDER-1)
-#endif
+#define pageblock_order		(PAGE_BLOCK_ORDER - 1)
 
 #endif /* CONFIG_HUGETLB_PAGE */
 

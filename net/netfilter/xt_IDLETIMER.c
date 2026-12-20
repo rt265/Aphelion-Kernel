@@ -29,6 +29,7 @@
 #include <linux/workqueue.h>
 #include <linux/sysfs.h>
 #include <linux/suspend.h>
+#include <net/net_namespace.h>
 #include <net/sock.h>
 #include <net/inet_sock.h>
 
@@ -561,6 +562,9 @@ static int idletimer_tg_checkentry(const struct xt_tgchk_param *par)
 
 	pr_debug("checkentry targinfo%s\n", info->label);
 
+	if (!net_eq(par->net, &init_net))
+		return -EOPNOTSUPP;
+
 	ret = idletimer_tg_helper(info);
 	if(ret < 0)
 	{
@@ -571,6 +575,12 @@ static int idletimer_tg_checkentry(const struct xt_tgchk_param *par)
 
 	info->timer = __idletimer_tg_find_by_label(info->label);
 	if (info->timer) {
+		if (info->timer->timer_type & XT_IDLETIMER_ALARM) {
+			pr_debug("Adding/Replacing rule with same label and different timer type is not allowed\n");
+			mutex_unlock(&list_mutex);
+			return -EINVAL;
+		}
+
 		info->timer->refcnt++;
 		reset_timer(info->timer, info->timeout, NULL);
 		pr_debug("increased refcnt of timer %s to %u\n",
@@ -594,6 +604,9 @@ static int idletimer_tg_checkentry_v1(const struct xt_tgchk_param *par)
 	int ret;
 
 	pr_debug("checkentry targinfo%s\n", info->label);
+
+	if (!net_eq(par->net, &init_net))
+		return -EOPNOTSUPP;
 
 	ret = idletimer_tg_helper((struct idletimer_tg_info *)info);
 	if(ret < 0)

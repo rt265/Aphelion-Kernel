@@ -47,6 +47,10 @@ static void fuse_add_dirent_to_cache(struct file *file,
 	unsigned int offset;
 	void *addr;
 
+	/* Dirent doesn't fit in readdir cache page?  Skip caching. */
+	if (reclen > PAGE_SIZE)
+		return;
+
 	spin_lock(&fi->rdc.lock);
 	/*
 	 * Is cache already completed?  Or this entry does not go at the end of
@@ -193,6 +197,8 @@ static int fuse_direntplus_link(struct file *file,
 	if (invalid_nodeid(o->nodeid))
 		return -EIO;
 	if (fuse_invalid_attr(&o->attr))
+		return -EIO;
+	if (memchr(name.name, '\0', name.len))
 		return -EIO;
 
 	fc = get_fuse_conn(dir);
