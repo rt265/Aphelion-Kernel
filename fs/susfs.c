@@ -1695,8 +1695,12 @@ int susfs_open_redirect_spoof_vfs_readlink(struct inode *inode, char __user *buf
 				srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
 				return -EFAULT;
 			}
-			srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
-			return 0;
+			{
+				int ret_len = strlen(entry->info.redirected_pathname);
+
+				srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
+				return ret_len;
+			}
 		}
 	}
 	srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
@@ -1719,8 +1723,12 @@ int susfs_open_redirect_spoof_do_proc_readlink(struct inode *inode, char *tmp_bu
 				return -ENAMETOOLONG;
 			}
 			strscpy(tmp_buf, entry->info.redirected_pathname, SUSFS_MAX_LEN_PATHNAME - 1);
-			srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
-			return 0;
+			{
+				int ret_len = strlen(entry->info.redirected_pathname);
+
+				srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
+				return ret_len;
+			}
 		}
 	}
 	srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);

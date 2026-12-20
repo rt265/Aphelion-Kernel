@@ -42,9 +42,6 @@ static DEFINE_MUTEX(zram_index_mutex);
 
 static int zram_major;
 static const char *default_compressor = CONFIG_ZRAM_DEF_COMP;
-#ifdef CONFIG_ZRAM_MULTI_COMP
-static const char *default_recompressor = "zstd";
-#endif
 
 /* Module params (documentation at end) */
 static unsigned int num_devices = 1;
@@ -666,7 +663,7 @@ static ssize_t writeback_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t len)
 {
 	struct zram *zram = dev_to_zram(dev);
-	unsigned long nr_pages = zram->disksize >> PAGE_SHIFT;
+	unsigned long nr_pages;
 	unsigned long index = 0;
 	struct bio bio;
 	struct bio_vec bio_vec;
@@ -687,11 +684,9 @@ static ssize_t writeback_store(struct device *dev,
 		if (strncmp(buf, PAGE_WB_SIG, sizeof(PAGE_WB_SIG) - 1))
 			return -EINVAL;
 
-		if (kstrtol(buf + sizeof(PAGE_WB_SIG) - 1, 10, &index) ||
-				index >= nr_pages)
+		if (kstrtoul(buf + sizeof(PAGE_WB_SIG) - 1, 10, &index))
 			return -EINVAL;
 
-		nr_pages = 1;
 		mode = PAGE_WRITEBACK;
 	}
 
@@ -699,6 +694,14 @@ static ssize_t writeback_store(struct device *dev,
 	if (!init_done(zram)) {
 		ret = -EINVAL;
 		goto release_init_lock;
+	}
+	nr_pages = zram->disksize >> PAGE_SHIFT;
+	if (mode == PAGE_WRITEBACK) {
+		if (index >= nr_pages) {
+			ret = -EINVAL;
+			goto release_init_lock;
+		}
+		nr_pages = 1;
 	}
 
 	if (!zram->backing_dev) {
@@ -1044,11 +1047,7 @@ static ssize_t max_comp_streams_store(struct device *dev,
 static void comp_algorithm_set(struct zram *zram, u32 prio, const char *alg)
 {
 	/* Do not free statically defined compression algorithms */
-	if (zram->comp_algs[prio] != default_compressor
-#ifdef CONFIG_ZRAM_MULTI_COMP
-	    && zram->comp_algs[prio] != default_recompressor
-#endif
-	   )
+	if (zram->comp_algs[prio] != default_compressor)
 		kfree(zram->comp_algs[prio]);
 
 	zram->comp_algs[prio] = alg;
@@ -1090,7 +1089,7 @@ static int __comp_algorithm_store(struct zram *zram, u32 prio, const char *buf)
 	down_write(&zram->init_lock);
 	if (init_done(zram)) {
 #ifdef CONFIG_ZRAM_MULTI_COMP
-		if (prio >= ZRAM_SECONDARY_COMP) {
+		if (prio >= ZRAM_SECONDARY_COMP && !zram->comps[prio]) {
 			struct zcomp *comp;
 
 			comp = zcomp_create(compressor);
@@ -1100,11 +1099,7 @@ static int __comp_algorithm_store(struct zram *zram, u32 prio, const char *buf)
 				return PTR_ERR(comp);
 			}
 
-			if (zram->comps[prio])
-				zcomp_destroy(zram->comps[prio]);
-			else
-				zram->num_active_comps++;
-
+			zram->num_active_comps++;
 			zram->comps[prio] = comp;
 			comp_algorithm_set(zram, prio, compressor);
 			up_write(&zram->init_lock);
@@ -1857,7 +1852,7 @@ static ssize_t recompress_store(struct device *dev,
 {
 	u32 prio = ZRAM_SECONDARY_COMP, prio_max = ZRAM_MAX_COMPS;
 	struct zram *zram = dev_to_zram(dev);
-	unsigned long nr_pages = zram->disksize >> PAGE_SHIFT;
+	unsigned long nr_pages;
 	char *args, *param, *val, *algo = NULL;
 	u32 mode = 0, threshold = 0;
 	unsigned long index;
@@ -1906,6 +1901,7 @@ static ssize_t recompress_store(struct device *dev,
 		ret = -EINVAL;
 		goto release_init_lock;
 	}
+	nr_pages = zram->disksize >> PAGE_SHIFT;
 
 	if (algo) {
 		bool found = false;
@@ -2215,7 +2211,12 @@ static void zram_reset_device(struct zram *zram)
 
 	comp_algorithm_set(zram, ZRAM_PRIMARY_COMP, default_compressor);
 #ifdef CONFIG_ZRAM_MULTI_COMP
-	comp_algorithm_set(zram, ZRAM_SECONDARY_COMP, default_recompressor);
+	{
+		u32 prio;
+
+		for (prio = ZRAM_SECONDARY_COMP; prio < ZRAM_MAX_COMPS; prio++)
+			comp_algorithm_set(zram, prio, NULL);
+	}
 #endif
 	up_write(&zram->init_lock);
 }
@@ -2464,9 +2465,6 @@ static int zram_add(void)
 		goto out_cleanup_disk;
 
 	comp_algorithm_set(zram, ZRAM_PRIMARY_COMP, default_compressor);
-#ifdef CONFIG_ZRAM_MULTI_COMP
-	comp_algorithm_set(zram, ZRAM_SECONDARY_COMP, default_recompressor);
-#endif
 
 	zram_debugfs_register(zram);
 	pr_info("Added device: %s\n", zram->disk->disk_name);

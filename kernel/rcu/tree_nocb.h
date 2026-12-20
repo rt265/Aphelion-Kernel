@@ -250,6 +250,7 @@ static bool wake_nocb_gp(struct rcu_data *rdp, bool force)
  */
 #define LAZY_FLUSH_JIFFIES (10 * HZ)
 static unsigned long jiffies_till_flush = LAZY_FLUSH_JIFFIES;
+module_param(jiffies_till_flush, ulong, 0444);
 
 #ifdef CONFIG_RCU_LAZY
 // To be called only from test code.

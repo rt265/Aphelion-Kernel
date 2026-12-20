@@ -940,18 +940,24 @@ static int32_t nvt_host_cmd_locked(uint8_t *cmd, uint16_t len)
 	if (ret < 0)
 		goto failed;
 	for (i = 0; i < 5; i++) {
+		int poll;
+
 		cmd[0] = EVENT_MAP_HOST_CMD;
 		ret = CTP_SPI_WRITE(ts->client, cmd, len);
 		if (ret < 0)
 			goto failed;
-		msleep(20);
-		ack[0] = EVENT_MAP_HOST_CMD;
-		ack[1] = 0xFF;
-		ret = CTP_SPI_READ(ts->client, ack, sizeof(ack));
-		if (ret < 0)
-			goto failed;
-		if (ack[1] == 0x00)
-			return 0;
+		/* Poll fast (1 ms steps up to 20 ms) so ts->lock isn't held for
+		 * 20 ms blindly after the MCU clears EVENT_MAP_HOST_CMD. */
+		for (poll = 0; poll < 20; poll++) {
+			usleep_range(1000, 1200);
+			ack[0] = EVENT_MAP_HOST_CMD;
+			ack[1] = 0xFF;
+			ret = CTP_SPI_READ(ts->client, ack, sizeof(ack));
+			if (ret < 0)
+				goto failed;
+			if (ack[1] == 0x00)
+				return 0;
+		}
 	}
 	ret = -ETIMEDOUT;
 failed:
@@ -1008,7 +1014,7 @@ static bool nvt_rek_enabled;
 static bool nvt_rek_periodic;
 static bool nvt_rek_pending;
 static bool nvt_rek_release_armed;
-static unsigned int rek_interval_ms = 30000;  /* Aphelion: self-heal cadence */
+static unsigned int rek_interval_ms = 0;  /* Aphelion: event-driven ReK only by default */
 static DEFINE_MUTEX(nvt_rek_mutex);
 static DEFINE_SPINLOCK(nvt_rek_state_lock);
 static void nvt_rek_work_func(struct work_struct *work);
@@ -1293,10 +1299,16 @@ static ssize_t nvt_get_pen_id_write(struct file *filp, const char __user *buffer
 
 	NVT_LOG("++\n");
 
-	if(copy_from_user(cmd, buffer, count)) {
-		NVT_ERR("input value error\n");
+	if (count == 0 || count >= sizeof(cmd)) {
+		NVT_ERR("input length invalid (%zu)\n", count);
 		return -EINVAL;
 	}
+
+	if (copy_from_user(cmd, buffer, count)) {
+		NVT_ERR("input value error\n");
+		return -EFAULT;
+	}
+	cmd[count] = '\0';
 
 	if (kstrtouint(cmd, 0, &tmp)) {
 		NVT_ERR("kstrtouint error\n");
