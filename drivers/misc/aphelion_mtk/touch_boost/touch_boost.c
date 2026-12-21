@@ -81,7 +81,14 @@ static long long active_time = TOUCH_FSTB_ACTIVE_MS;
 static long long boost_duration = TOUCH_TIMEOUT_MS;
 static struct hrtimer hrt1;
 static int my_tid = -1;
+#define MAX_PENDING_CMDS 32
+#define MIN_BOOST_DURATION_MS 10
+#define MAX_BOOST_DURATION_MS 5000
+#define MAX_ACTIVE_TIME_MS 5000
+
 static int touch_boost_on;
+static unsigned int last_boost_freq[CLUSTER_MAX];
+static int pending_cmd_count;
 static struct kmem_cache *touch_boost_cache;
 static int isFpsgoBoosting;
 static int fpsgo_callback_registered;
@@ -138,13 +145,23 @@ static DECLARE_WAIT_QUEUE_HEAD(pwr_queue);
 
 void send_boost_cmd(int enable)
 {
-	static struct k_list *node;
+	struct k_list *node;
+	bool reused = false;
+
+	if (!touch_boost_cache)
+		return;
 
 	mutex_lock(&tch2pwr_lock);
 
-	node = kmem_cache_alloc(touch_boost_cache, GFP_KERNEL);
-	if (node == NULL)
-		goto out;
+	if (pending_cmd_count >= MAX_PENDING_CMDS && !list_empty(&head)) {
+		/* Recycle oldest unread command to prevent unbounded slab leak */
+		node = list_first_entry(&head, struct k_list, queue_list);
+		reused = true;
+	} else {
+		node = kmem_cache_alloc(touch_boost_cache, GFP_KERNEL);
+		if (node == NULL)
+			goto out;
+	}
 
 	node->_cmd = TOUCH_BOOST_CPU;
 	node->_enable = enable;
@@ -161,7 +178,12 @@ void send_boost_cmd(int enable)
 	node->_boost_up = boost_up;
 	node->_boost_down = boost_down;
 
-	list_add_tail(&node->queue_list, &head);
+	if (reused) {
+		list_move_tail(&node->queue_list, &head);
+	} else {
+		list_add_tail(&node->queue_list, &head);
+		pending_cmd_count++;
+	}
 	condition_get_cmd = 1;
 
 out:
@@ -174,7 +196,7 @@ void touch_boost_get_cmd(int *cmd, int *enable,
 	int *idleprefer_ta, int *idleprefer_fg, int *util_ta, int *util_fg,
 	int *cpufreq_c0, int *cpufreq_c1, int *cpufreq_c2, int *boost_up, int *boost_down)
 {
-	static struct k_list *node;
+	struct k_list *node;
 
 	wait_event_interruptible(pwr_queue, condition_get_cmd);
 
@@ -199,6 +221,8 @@ void touch_boost_get_cmd(int *cmd, int *enable,
 		*boost_down = node->_boost_down;
 
 		list_del(&node->queue_list);
+		if (pending_cmd_count > 0)
+			pending_cmd_count--;
 		kmem_cache_free(touch_boost_cache, node);
 	}
 
@@ -217,22 +241,27 @@ int _update_userlimit_cpufreq_min(int cid, int value)
 
 static void notify_touch_up_timeout(struct work_struct *work)
 {
-	int i = 0, ret = -1;
+	int i = 0;
 
-	for (i = 0 ; i < policy_num ; i++)
-		ret = _update_userlimit_cpufreq_min(i, 0);
+	for (i = 0 ; i < policy_num ; i++) {
+		if (last_boost_freq[i]) {
+			_update_userlimit_cpufreq_min(i, 0);
+			last_boost_freq[i] = 0;
+		}
+	}
 
-	touch_boost_on = 0;
+	WRITE_ONCE(touch_boost_on, 0);
 
 	send_boost_cmd(0);
 }
 
 void enable_touch_boost_timer(void)
 {
-	ktime_t ktime;
+	long long dur_ms = clamp_t(long long, boost_duration,
+				   MIN_BOOST_DURATION_MS,
+				   MAX_BOOST_DURATION_MS);
 
-	ktime = ktime_set(0, boost_duration * 1000000); // unit: nsec
-	hrtimer_start(&hrt1, ktime, HRTIMER_MODE_REL);
+	hrtimer_start(&hrt1, ms_to_ktime(dur_ms), HRTIMER_MODE_REL);
 }
 
 void disable_touch_boost_timer(void)
@@ -250,14 +279,18 @@ enum hrtimer_restart mt_touch_timeout(struct hrtimer *timer)
 
 void _force_stop_touch_boost(void)
 {
-	int i = 0, ret = -1;
+	int i = 0;
 
 	disable_touch_boost_timer();
-	for (i = 0 ; i < policy_num ; i++)
-		ret = _update_userlimit_cpufreq_min(i, 0);
+	for (i = 0 ; i < policy_num ; i++) {
+		if (last_boost_freq[i]) {
+			_update_userlimit_cpufreq_min(i, 0);
+			last_boost_freq[i] = 0;
+		}
+	}
 
 	send_boost_cmd(0);
-	touch_boost_on = 0;
+	WRITE_ONCE(touch_boost_on, 0);
 	force_stop_boost = 0;
 }
 
@@ -292,8 +325,12 @@ int get_fpsgo_status(void)
 
 void touch_boost(void)
 {
-	int i = 0, ret = -1, isact = 0;
+	int i = 0, isact = 0;
 	int fpsgo_boosting = 0;
+	unsigned int target_freq;
+
+	if (!enable)
+		return;
 
 	switch (deboost_when_render) {
 	case DEBOOST_WEHN_RENDERING:
@@ -302,7 +339,7 @@ void touch_boost(void)
 
 		_cpu_ctrl_systrace(isact, "is_fstb_active");
 
-		if (isact || !enable)
+		if (isact)
 			return;
 
 		break;
@@ -310,7 +347,7 @@ void touch_boost(void)
 	case DEBOOST_WEHN_FPSGO_BOOST:
 		fpsgo_boosting = get_fpsgo_status();
 
-		if (fpsgo_boosting || !enable)
+		if (fpsgo_boosting)
 			return;
 
 		break;
@@ -319,17 +356,22 @@ void touch_boost(void)
 		break;
 	}
 
-	disable_touch_boost_timer();
+	/* hrtimer_start() re-arms directly without cancel+reinsert overhead */
 	enable_touch_boost_timer();
 
 	for (i = 0 ; i < policy_num ; i++) {
-		if (boost_opp_cluster[i] >= 0) {
-			freq_to_set[i].min = cpu_opp_tbl[i][boost_opp_cluster[i]];
-			ret = _update_userlimit_cpufreq_min(i, freq_to_set[i].min);
+		if (boost_opp_cluster[i] >= 0 && cpu_opp_tbl && opp_count &&
+		    boost_opp_cluster[i] < opp_count[i]) {
+			target_freq = cpu_opp_tbl[i][boost_opp_cluster[i]];
+			freq_to_set[i].min = target_freq;
+			if (!READ_ONCE(touch_boost_on) || last_boost_freq[i] != target_freq) {
+				_update_userlimit_cpufreq_min(i, target_freq);
+				last_boost_freq[i] = target_freq;
+			}
 		}
 	}
 
-	touch_boost_on = 1;
+	WRITE_ONCE(touch_boost_on, 1);
 
 	send_boost_cmd(1);
 }
@@ -763,7 +805,7 @@ static ssize_t perfmgr_active_time_proc_write(struct file *filp,
 	if (ret < 0)
 		return ret;
 
-	active_time = value;
+	active_time = clamp_t(int, value, 0, MAX_ACTIVE_TIME_MS);
 
 	return cnt;
 }
@@ -835,7 +877,7 @@ static ssize_t perfmgr_boost_duration_proc_write(struct file *filp,
 	if (ret < 0)
 		return ret;
 
-	boost_duration = value;
+	boost_duration = clamp_t(int, value, MIN_BOOST_DURATION_MS, MAX_BOOST_DURATION_MS);
 
 	return cnt;
 }
@@ -964,7 +1006,12 @@ static void dbs_input_disconnect(struct input_handle *handle)
 }
 
 static const struct input_device_id dbs_ids[] = {
-	{.driver_info = 1},
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT |
+			 INPUT_DEVICE_ID_MATCH_KEYBIT,
+		.evbit = { BIT_MASK(EV_KEY) },
+		.keybit = { [BIT_WORD(BTN_TOUCH)] = BIT_MASK(BTN_TOUCH) },
+	},
 	{},
 };
 
@@ -1001,7 +1048,10 @@ out:
 
 int cmp_uint(const void *a, const void *b)
 {
-	return *(unsigned int *)b - *(unsigned int *)a;
+	unsigned int x = *(const unsigned int *)a;
+	unsigned int y = *(const unsigned int *)b;
+
+	return (y > x) - (y < x);
 }
 
 void cpu_policy_init(void)
@@ -1033,8 +1083,13 @@ void cpu_policy_init(void)
 
 	opp_count = kcalloc(policy_num, sizeof(int), GFP_KERNEL);
 	opp_table = kcalloc(policy_num, sizeof(unsigned int *), GFP_KERNEL);
-	if (opp_count == NULL || opp_table == NULL)
+	if (opp_count == NULL || opp_table == NULL) {
+		kfree(opp_count);
+		kfree(opp_table);
+		opp_count = NULL;
+		opp_table = NULL;
 		return;
+	}
 
 	num = 0;
 	for_each_possible_cpu(cpu) {
@@ -1077,8 +1132,13 @@ int get_cpu_opp_info(int **opp_cnt, unsigned int ***opp_tbl)
 	*opp_cnt = kcalloc(policy_num, sizeof(int), GFP_KERNEL);
 	*opp_tbl = kcalloc(policy_num, sizeof(unsigned int *), GFP_KERNEL);
 
-	if (*opp_cnt == NULL || *opp_tbl == NULL)
-		return -1;
+	if (*opp_cnt == NULL || *opp_tbl == NULL) {
+		kfree(*opp_cnt);
+		kfree(*opp_tbl);
+		*opp_cnt = NULL;
+		*opp_tbl = NULL;
+		return -ENOMEM;
+	}
 
 	for (i = 0; i < policy_num; i++) {
 		(*opp_cnt)[i] = opp_count[i];
@@ -1242,7 +1302,7 @@ static int __init touch_boost_init(void)
 	touch_boost_cache = kmem_cache_create("touch_boost_cache",
 			sizeof(struct k_list),
 			0,
-			SLAB_CACHE_DMA,
+			0,
 			NULL);
 
 	ktchboost.thread = (struct task_struct *)kthread_run(ktchboost_thread,
