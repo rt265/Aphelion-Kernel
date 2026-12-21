@@ -3,7 +3,7 @@
 """Compare a source-built replacement .ko against stock Lenovo 6.1.138 ABI.
 
 Supports two audit modes:
-  1. --stock <stock.ko> (local mode with full stock /root/inspect_modules dump)
+  1. --stock <stock.ko> (local mode with a full stock vendor module dump)
   2. --manifest <stock_mt6897_abi.json> (self-contained CI mode)
 
 Verifies:
@@ -22,6 +22,11 @@ import subprocess
 import sys
 
 LENOVO_VM_PREFIX = "6.1.138-android14-11-gfdf3de8ccf1b"
+DEFAULT_MOD_DIR = os.environ.get(
+    "APHELION_STOCK_MODULES",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                 "stock_modules", "lib", "modules"),
+)
 
 
 def get_modinfo(ko: str) -> dict:
@@ -79,7 +84,7 @@ def main() -> int:
     ap.add_argument("--manifest", default="")
     ap.add_argument("--target", default="")
     ap.add_argument("--built", required=True)
-    ap.add_argument("--mod-dir", default="/root/inspect_modules/lib/modules")
+    ap.add_argument("--mod-dir", default=DEFAULT_MOD_DIR)
     args = ap.parse_args()
 
     nm = shutil.which("llvm-nm") or shutil.which("nm")

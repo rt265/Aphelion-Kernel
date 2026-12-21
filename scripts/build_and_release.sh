@@ -2,20 +2,25 @@
 set -e
 
 # ==========================================
-# Configuration & Paths
+# Configuration & Paths (override via environment)
 # ==========================================
-WINDOWS_PROJECT_ROOT="/mnt/c/Users/Namit/Downloads/Aphelion-Kernel"
-RELEASE_DIR="${WINDOWS_PROJECT_ROOT}/released"
-KERNEL_DIR="/root/Aphelion-Kernel"
-OUT_DIR="/root/Aphelion-Kernel-out"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+KERNEL_DIR="${KERNEL_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd -P)}"
+PROJECT_ROOT="${PROJECT_ROOT:-$(cd "${KERNEL_DIR}/.." && pwd -P)}"
+OUT_DIR="${OUT_DIR:-${KERNEL_DIR}/out}"
+RELEASE_DIR="${RELEASE_DIR:-${PROJECT_ROOT}/released}"
+BOOT_TEMPLATE="${BOOT_TEMPLATE:-${PROJECT_ROOT}/images/boot.img}"
+KEY_FILE="${KEY_FILE:-${KERNEL_DIR}/Documentation/releases/testkey_rsa2048.pem}"
+STOCK_MODULES_ROOT="${STOCK_MODULES_ROOT:-${HOME}/inspect_modules}"
+APHELION_MODULE_DIRS="${APHELION_MODULE_DIRS:-${STOCK_MODULES_ROOT}/lib/modules:${STOCK_MODULES_ROOT}/vendor_dlkm_stock/lib/modules:${STOCK_MODULES_ROOT}/system_dlkm_stock/lib/modules}"
 DEFCONFIG="${DEFCONFIG:-aphelion_defconfig}"
-ARCH="arm64"
-SUBARCH="arm64"
+ARCH="${ARCH:-arm64}"
+SUBARCH="${SUBARCH:-arm64}"
 
 # Use the vendor-validated Neutron Clang toolchain, never silently fall back.
-CLANG_DIR="$HOME/toolchains/neutron-clang/bin"
+CLANG_DIR="${CLANG_DIR:-$HOME/toolchains/neutron-clang/bin}"
 if [ ! -x "${CLANG_DIR}/clang" ]; then
-    echo "[-] Required Neutron Clang 06092026 is missing at ${CLANG_DIR}."
+    echo "[-] Required Neutron Clang 06092026 is missing at ${CLANG_DIR} (override with CLANG_DIR)."
     exit 1
 fi
 CLANG_VERSION_LINE="$("${CLANG_DIR}/clang" --version | head -n 1)"
@@ -51,11 +56,17 @@ echo "[*] Defconfig     : ${DEFCONFIG}"
 echo "[*] Architecture  : ${ARCH}"
 
 # 1. Setup ccache configuration (safe defaults: no sloppiness flags).
-export CCACHE_DIR="$HOME/.ccache"
-export CCACHE_MAXSIZE="40G"
-ccache -M "${CCACHE_MAXSIZE}" > /dev/null 2>&1
-ccache -o compression=true > /dev/null 2>&1
-ccache -o sloppiness= > /dev/null 2>&1
+if command -v ccache >/dev/null 2>&1; then
+    export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}"
+    export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-40G}"
+    ccache -M "${CCACHE_MAXSIZE}" > /dev/null 2>&1
+    ccache -o compression=true > /dev/null 2>&1
+    ccache -o sloppiness= > /dev/null 2>&1
+    CC_WRAPPER="ccache clang"
+else
+    echo "[!] ccache not found; continuing without compiler cache."
+    CC_WRAPPER="clang"
+fi
 
 # 2. Stable build identity preserves the known-good vermagic and reproducibility.
 #    CONFIG_LOCALVERSION is "-aphelion-v1.9.0-nightly"; setting LOCALVERSION=+ forces
@@ -85,7 +96,7 @@ make ARCH="${ARCH}" LLVM=1 O="${OUT_DIR}" olddefconfig
 
 # 5. Compile Kernel Image with all available CPU threads
 echo "[*] Compiling Kernel Image with Kbuild & ccache (-j$(nproc))..."
-make -j"$(nproc)" ARCH="${ARCH}" LLVM=1 O="${OUT_DIR}" CC="ccache clang" Image
+make -j"$(nproc)" ARCH="${ARCH}" LLVM=1 O="${OUT_DIR}" CC="${CC_WRAPPER}" Image
 
 # 6. Verification Step
 TARGET_IMAGE="${OUT_DIR}/arch/arm64/boot/Image"
@@ -94,25 +105,23 @@ if [ ! -f "${TARGET_IMAGE}" ]; then
     exit 1
 fi
 echo "[+] Compilation successful: ${TARGET_IMAGE}"
-echo "[*] ccache Statistics:"
-ccache -s | head -n 8
+if command -v ccache >/dev/null 2>&1; then
+    echo "[*] ccache Statistics:"
+    ccache -s | head -n 8
+fi
 
 # 6.5 Zero-Bootloop Pre-Flight Symbol & Config Audit
 if [ -f "${KERNEL_DIR}/scripts/audit_vendor_symbols.py" ]; then
-    python3 "${KERNEL_DIR}/scripts/audit_vendor_symbols.py" "${OUT_DIR}" \
-        --modules /root/inspect_modules/lib/modules \
-        --modules /root/inspect_modules/vendor_dlkm_stock/lib/modules \
-        --modules /root/inspect_modules/system_dlkm_stock/lib/modules
+    APHELION_MODULE_DIRS="${APHELION_MODULE_DIRS}" \
+        python3 "${KERNEL_DIR}/scripts/audit_vendor_symbols.py" "${OUT_DIR}"
 else
     echo "[-] Mandatory vendor-module audit script is missing."
     exit 1
 fi
 
 # 7. Verify the signed image before replacing the current release.
-BOOT_TEMPLATE="${WINDOWS_PROJECT_ROOT}/images/boot.img"
-KEY_FILE="${KERNEL_DIR}/Documentation/releases/testkey_rsa2048.pem"
 if [ ! -f "${BOOT_TEMPLATE}" ] || [ ! -f "${KEY_FILE}" ]; then
-    echo "[-] Required boot template or AVB signing key is missing."
+    echo "[-] Required boot template (${BOOT_TEMPLATE}) or AVB signing key (${KEY_FILE}) is missing."
     exit 1
 fi
 WORK_DIR=$(mktemp -d)
@@ -130,13 +139,10 @@ magiskboot unpack ./boot.img
 cmp "${TARGET_IMAGE}" ./kernel
 
 # Release & Storage Synchronization
-echo "[*] Synchronizing to Windows release directory..."
+echo "[*] Synchronizing to release directory..."
 mkdir -p "${RELEASE_DIR}"
 
-# Wipe old released build to prevent disk waste
-find "${RELEASE_DIR}" -maxdepth 1 -type f ! -name "*.zip" -delete
-
-# Copy new verified raw kernel and config
+# Copy new verified raw kernel and config (previous files are kept)
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 cp -p "${TARGET_IMAGE}" "${RELEASE_DIR}/Image"
 cp -p "${OUT_DIR}/.config" "${RELEASE_DIR}/build_config_${TIMESTAMP}.config"
@@ -160,6 +166,6 @@ else
 fi
 
 echo "=========================================="
-echo " Done! Active release updated in Windows: "
+echo " Done! Release artifacts written to:      "
 echo " ${RELEASE_DIR} "
 echo "=========================================="

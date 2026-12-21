@@ -20,10 +20,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-DEFAULT_SYMVERS = "/root/Aphelion-Kernel-out/vmlinux.symvers"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SYMVERS = str(REPO_ROOT / "out" / "vmlinux.symvers")
 DEFAULT_MODULE_DIRS = (
-    "/root/inspect_modules/lib/modules",
-    "/root/inspect_modules/vendor_dlkm_stock/lib/modules",
+    str(REPO_ROOT / "stock_modules" / "lib" / "modules"),
+    str(REPO_ROOT / "stock_modules" / "vendor_dlkm_stock" / "lib" / "modules"),
 )
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.$]*\Z")
 MAX_MODULE_BYTES = 256 * 1024 * 1024

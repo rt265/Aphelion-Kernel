@@ -15,21 +15,22 @@ import shutil
 import subprocess
 import sys
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+
 # Directories searched, in order, when --modules / APHELION_MODULE_DIRS is not
-# given. At least one must exist and contain .ko files.
+# given. At least one must exist and contain .ko files. Override with
+# APHELION_MODULE_DIRS (os.pathsep-separated) or --modules for local layouts.
 DEFAULT_MODULE_DIRS = [
-    "/root/module_inspect/vendor_ramdisk/lib/modules",
-    "/mnt/c/Users/Namit/Downloads/Aphelion-Kernel/rev/dlkm/lib/modules",
-    "/mnt/c/Users/Namit/Downloads/Aphelion-Kernel/rev/vb/rd/lib/modules",
-    # GKI modules from the device's system_dlkm partition, pulled with adb.
-    # They are not inside any image in images/, so without this directory the
-    # audit cannot see the providers of rfkill_*, hci_* and arc4_*.
-    "/mnt/c/Users/Namit/Downloads/Aphelion-Kernel/rev/system_dlkm/lib/modules",
+    os.path.join(REPO_ROOT, "stock_modules", "lib", "modules"),
+    os.path.join(REPO_ROOT, "stock_modules", "vendor_dlkm_stock", "lib", "modules"),
+    os.path.join(REPO_ROOT, "stock_modules", "system_dlkm_stock", "lib", "modules"),
+    os.path.join(REPO_ROOT, "stock_modules", "vendor_ramdisk", "lib", "modules"),
 ]
 
-TOOLCHAIN_NM_NEUTRON = os.path.expanduser("~/toolchains/neutron-clang/bin/llvm-nm")
-TOOLCHAIN_NM_ROOT_NEUTRON = "/root/toolchains/neutron-clang/bin/llvm-nm"
-TOOLCHAIN_NM = TOOLCHAIN_NM_NEUTRON
+NEUTRON_CLANG_BIN = os.environ.get(
+    "NEUTRON_CLANG_BIN", os.path.expanduser("~/toolchains/neutron-clang/bin"))
+TOOLCHAIN_NM = os.path.join(NEUTRON_CLANG_BIN, "llvm-nm")
 
 # Symbols already known to be unresolved against this kernel, recorded so the
 # audit is a ratchet: a NEW unresolved symbol fails the build, a known one is
@@ -43,9 +44,8 @@ EXPECTED_OFF = ["CONFIG_SLUB_DEBUG", "CONFIG_WQ_WATCHDOG", "CONFIG_PM_DEBUG"]
 
 def find_nm():
     """Prefer the Neutron Clang toolchain's llvm-nm, fall back to PATH."""
-    for candidate in (TOOLCHAIN_NM_NEUTRON, TOOLCHAIN_NM_ROOT_NEUTRON):
-        if os.access(candidate, os.X_OK):
-            return candidate
+    if os.access(TOOLCHAIN_NM, os.X_OK):
+        return TOOLCHAIN_NM
     found = shutil.which("llvm-nm")
     if found:
         return found
@@ -201,7 +201,7 @@ def main():
     print("==================================================")
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("out_dir", nargs="?", default="/root/Aphelion-Kernel-out")
+    ap.add_argument("out_dir", nargs="?", default=os.path.join(REPO_ROOT, "out"))
     ap.add_argument("--modules", action="append", default=[],
                     help="vendor module directory (repeatable)")
     args = ap.parse_args()

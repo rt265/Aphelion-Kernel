@@ -5,22 +5,30 @@ set -e
 # Fast Novatek Touch Driver & Vendor Boot Repacker
 # ==========================================
 
-WINDOWS_PROJECT_ROOT="/mnt/c/Users/Namit/Downloads/Aphelion-Kernel"
-KERNEL_DIR="/root/Aphelion-Kernel"
-OUT_DIR="/root/Aphelion-Kernel-out"
-ARCH="arm64"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+KERNEL_DIR="${KERNEL_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd -P)}"
+PROJECT_ROOT="${PROJECT_ROOT:-$(cd "${KERNEL_DIR}/.." && pwd -P)}"
+OUT_DIR="${OUT_DIR:-${KERNEL_DIR}/out}"
+ARCH="${ARCH:-arm64}"
 
-if [ -d "${WINDOWS_PROJECT_ROOT}/released" ]; then
-    RELEASE_DIR="${WINDOWS_PROJECT_ROOT}/released"
-else
-    RELEASE_DIR="${KERNEL_DIR}/released"
+if [ -z "${RELEASE_DIR:-}" ]; then
+    if [ -d "${PROJECT_ROOT}/released" ]; then
+        RELEASE_DIR="${PROJECT_ROOT}/released"
+    else
+        RELEASE_DIR="${KERNEL_DIR}/released"
+    fi
 fi
 
 # Clang Toolchain Auto-detection
-if [ -d "$HOME/toolchains/neutron-clang/bin" ]; then
+if [ -n "${CLANG_DIR:-}" ]; then
+    :
+elif [ -x "$HOME/toolchains/neutron-clang/bin/clang" ]; then
     CLANG_DIR="$HOME/toolchains/neutron-clang/bin"
+elif command -v clang >/dev/null 2>&1; then
+    CLANG_DIR="$(dirname "$(command -v clang)")"
 else
-    CLANG_DIR="/usr/bin"
+    echo "[-] ERROR: no clang toolchain found; set CLANG_DIR or install Neutron Clang."
+    exit 1
 fi
 export PATH="${CLANG_DIR}:${PATH}"
 
@@ -52,7 +60,7 @@ fi
 
 # 2. Compile NT36532 vendor module
 echo "[*] Compiling NT36532 touch driver module..."
-make -C "${OUT_DIR}" M="${KERNEL_DIR}/driver" CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI=m ARCH="${ARCH}" LLVM=1 -j$(nproc) modules
+make -C "${OUT_DIR}" M="${KERNEL_DIR}/driver" CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI=m ARCH="${ARCH}" LLVM=1 -j"$(nproc)" modules
 
 MODULE_SRC="${KERNEL_DIR}/driver/nt36532.ko"
 if [ ! -f "${MODULE_SRC}" ]; then
@@ -70,8 +78,8 @@ echo "[+] SHA256: $(cat "${RELEASE_DIR}/nt36532.ko.sha256")"
 # 3. Repack into vendor_boot.img
 if [ -n "${CUSTOM_VBOOT}" ]; then
     VENDOR_BOOT_TEMPLATE="${CUSTOM_VBOOT}"
-elif [ -f "${WINDOWS_PROJECT_ROOT}/images/vendor_boot.img" ]; then
-    VENDOR_BOOT_TEMPLATE="${WINDOWS_PROJECT_ROOT}/images/vendor_boot.img"
+elif [ -f "${PROJECT_ROOT}/images/vendor_boot.img" ]; then
+    VENDOR_BOOT_TEMPLATE="${PROJECT_ROOT}/images/vendor_boot.img"
 elif [ -f "${KERNEL_DIR}/images/vendor_boot.img" ]; then
     VENDOR_BOOT_TEMPLATE="${KERNEL_DIR}/images/vendor_boot.img"
 elif [ -f "./vendor_boot.img" ]; then
@@ -82,7 +90,7 @@ else
     exit 1
 fi
 echo "[*] Using base vendor_boot: ${VENDOR_BOOT_TEMPLATE}"
-KEY_FILE="${KERNEL_DIR}/Documentation/releases/testkey_rsa2048.pem"
+KEY_FILE="${KEY_FILE:-${KERNEL_DIR}/Documentation/releases/testkey_rsa2048.pem}"
 
 echo "[*] Unpacking base vendor_boot.img..."
 WORK_DIR=$(mktemp -d)
@@ -132,18 +140,24 @@ echo "[+] SHA256: $(cat "${RELEASE_DIR}/vendor_boot.img.sha256")"
 # 4. Optional Live Flash via ADB
 if [ "$DO_FLASH" = true ]; then
     echo "[*] Checking connected device for direct flashing..."
-    ADB_CMD="/mnt/c/platform-tools/adb.exe"
-    if [ ! -f "${ADB_CMD}" ]; then
-        ADB_CMD="adb"
+    if [ -n "${ADB:-}" ]; then
+        ADB_CMD="${ADB}"
+    elif command -v adb >/dev/null 2>&1; then
+        ADB_CMD="$(command -v adb)"
+    elif [ -x "/mnt/c/platform-tools/adb.exe" ]; then
+        ADB_CMD="/mnt/c/platform-tools/adb.exe"
+    else
+        echo "[-] ERROR: adb not found in PATH; set ADB=/path/to/adb or install platform-tools."
+        exit 1
     fi
-    DEV_STATE=$(${ADB_CMD} get-state 2>/dev/null | tr -d "\r\n" || echo "disconnected")
+    DEV_STATE="$("${ADB_CMD}" get-state 2>/dev/null | tr -d "\r\n" || echo "disconnected")"
     if [ "$DEV_STATE" = "device" ]; then
-        SLOT=$(${ADB_CMD} shell "getprop ro.boot.slot_suffix" | tr -d "\r\n")
+        SLOT="$("${ADB_CMD}" shell "getprop ro.boot.slot_suffix" | tr -d "\r\n")"
         echo "[*] Active slot: ${SLOT}"
         echo "[*] Pushing vendor_boot.img to device..."
-        ${ADB_CMD} push "${TARGET_VBOOT}" /data/local/tmp/vendor_boot.img
+        "${ADB_CMD}" push "${TARGET_VBOOT}" /data/local/tmp/vendor_boot.img
         echo "[*] Writing vendor_boot partition via dd (slot: ${SLOT})..."
-        ${ADB_CMD} shell "su -c 'dd if=/data/local/tmp/vendor_boot.img of=/dev/block/by-name/vendor_boot${SLOT} bs=4096 conv=fsync && rm /data/local/tmp/vendor_boot.img'"
+        "${ADB_CMD}" shell "su -c 'dd if=/data/local/tmp/vendor_boot.img of=/dev/block/by-name/vendor_boot${SLOT} bs=4096 conv=fsync && rm /data/local/tmp/vendor_boot.img'"
         echo "[+] vendor_boot${SLOT} flashed successfully!"
     else
         echo "[-] No ADB device connected in Android mode. Flash via fastboot:"

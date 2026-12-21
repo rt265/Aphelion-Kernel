@@ -16,6 +16,11 @@ import subprocess
 import sys
 
 LENOVO_VM_PREFIX = "6.1.138-android14-11-gfdf3de8ccf1b"
+DEFAULT_MOD_DIR = os.environ.get(
+    "APHELION_STOCK_MODULES",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                 "stock_modules", "lib", "modules"),
+)
 
 
 def get_vermagic(ko: str) -> str:
@@ -67,7 +72,7 @@ def get_exports(nm: str, ko: str):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mod-dir", default="/root/inspect_modules/lib/modules")
+    ap.add_argument("--mod-dir", default=DEFAULT_MOD_DIR)
     ap.add_argument("--out", required=True)
     ap.add_argument("--vermagic-prefix", default=LENOVO_VM_PREFIX)
     ap.add_argument(

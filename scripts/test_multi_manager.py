@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compile real KernelSU functions in transient, sanitized host test harnesses.
 
-Run inside native WSL. Only fixtures under /root are written; kernel sources
-are read, snapshotted, and extracted without changing their implementation.
+Run inside native WSL or Linux. Temporary fixtures are written under the
+system temp directory (or APHELION_TEST_TMPDIR); kernel sources are read,
+snapshotted, and extracted without changing their implementation.
 Linux locking, RCU, credentials, user copies, and file I/O are host stubs, not
 an Android runtime or kernel boot test.
 """
@@ -21,8 +22,13 @@ import unittest
 import zipfile
 
 
-DEFAULT_KERNEL = "/root/Aphelion-Kernel/KernelSU"
-DEFAULT_CLANG = "/root/toolchains/neutron-clang/bin/clang"
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_KERNEL = os.environ.get(
+    "APHELION_KERNELSU_DIR", os.path.join(REPO_ROOT, "KernelSU"))
+DEFAULT_CLANG = os.environ.get(
+    "NEUTRON_CLANG",
+    os.path.expanduser("~/toolchains/neutron-clang/bin/clang"))
+DEFAULT_TEST_TMPDIR = os.environ.get("APHELION_TEST_TMPDIR") or None
 OPTIONS = None
 CERTIFICATES = (
     ("BAKASU", 0, 0x377, "d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64"),
@@ -1492,7 +1498,7 @@ class HostRegression(unittest.TestCase):
         version = subprocess.run([str(cls.clang), "--version"], text=True, capture_output=True, check=True).stdout
         if not all(marker in version for marker in ("Neutron clang version 24.0.0git", "f42c87ba2c70219b1f4ad1f031a5b6a1ea6603fb")):
             raise RuntimeError("Only Neutron Clang 06092026 (LLVM 24) is allowed")
-        cls.temp_context = tempfile.TemporaryDirectory(prefix="ksu-manager-host-", dir="/root")
+        cls.temp_context = tempfile.TemporaryDirectory(prefix="ksu-manager-host-", dir=DEFAULT_TEST_TMPDIR)
         cls.addClassCleanup(cls.temp_context.cleanup)
         cls.temp = Path(cls.temp_context.name)
         cls.sources = {name: (cls.kernel / name).read_text(encoding="utf-8") for name in SOURCES}
@@ -1527,7 +1533,7 @@ class HostRegression(unittest.TestCase):
         print(f"Sanitizers: {cls.sanitizers}", flush=True)
         for diagnostic in diagnostics:
             print(f"Sanitizer probe unavailable: {diagnostic}", flush=True)
-        print("Sources: read-only snapshot; temporary fixtures/harnesses under /root", flush=True)
+        print(f"Sources: read-only snapshot; temporary fixtures/harnesses under {DEFAULT_TEST_TMPDIR or tempfile.gettempdir()}", flush=True)
         for name, text in cls.sources.items():
             print(f"  {name}: sha256 {hashlib.sha256(text.encode()).hexdigest()[:16]}", flush=True)
         print("Dynamic authorization/version and controller implementations are programmed boundary spies, not backend verification", flush=True)

@@ -215,7 +215,7 @@ make -j"$(nproc)" ARCH=arm64 LLVM=1 O=out Image
 
 - **Toolchain enforcement:** CI downloads the pinned Neutron Clang `06092026` archive, verifies its SHA-256, checks that `clang --version` reports LLVM 24.0.0git, and uses separate toolchain/ccache/ThinLTO cache keys.
 - **Configuration:** `arch/arm64/configs/aphelion_defconfig` is the build source of truth; `arch/arm64/configs/aphelion_release.config` is a preserved release snapshot that is not applied by any script or CI job.
-- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) supports manual `flashable` (AnyKernel3 ZIP) and `image_only` builds with the pinned toolchain.
+- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) supports manual `flashable` (AnyKernel3 ZIP) and `image_only` builds with the pinned toolchain, validates KMI/CRC/vermagic against `android/kmi_baseline_v1.9.0-nightly.*` before packaging, and pins all actions by commit SHA.
 - **Object caching:** Intermediate `.o` files are preserved in `out/` for fast incremental rebuilds.
 
 For detailed compilation instructions, see [Documentation/build.md](Documentation/build.md).

@@ -102,15 +102,18 @@ Optional environment variables: `OUT`, `JOBS`, `DEFCONFIG`, `STOCK_MODS`
 (directory of stock `.ko` files for local ABI audits instead of the manifest),
 `VENDOR_SYMVERS`, `ABI_MANIFEST`, `THINLTO_CACHE_DIR`, `CC`, `LLVM_BIN`.
 
-`scripts/build_and_release.sh` is a local release helper for the author's WSL
-setup. It invokes plain `make ... Image` (not the 3-pass script), runs
+`scripts/build_and_release.sh` is a local release helper. It invokes plain
+`make ... Image` (not the 3-pass script), runs
 `scripts/audit_vendor_symbols.py` against local stock vendor module trees,
 repacks a stock `boot.img` template with `magiskboot`/`avbtool`
 (`SHA256_RSA2048`, 64 MiB partition), verifies it with `avbtool verify_image`,
-and copies `boot.img`/`Image`/config into the Windows `released/` directory
-(wiping previous non-zip files there). Its paths (`/root/Aphelion-Kernel`,
-`/root/inspect_modules`, `/mnt/c/Users/Namit/...`) are hardcoded and must be
-adjusted before use on another machine.
+and copies `boot.img`/`Image`/config into a release directory without deleting
+existing files. Paths default to the repository layout and can be overridden
+via environment variables: `KERNEL_DIR`, `PROJECT_ROOT`, `OUT_DIR`,
+`RELEASE_DIR`, `BOOT_TEMPLATE`, `KEY_FILE`, `CLANG_DIR`, `STOCK_MODULES_ROOT`
+and `APHELION_MODULE_DIRS` (colon-separated stock vendor module directories).
+`scripts/repack_vendor_boot.sh` accepts the same layout variables plus `ADB`
+and `CLANG_DIR`.
 
 To build only the standalone kernel `Image` (no embedded MT6897 modules):
 
@@ -122,14 +125,14 @@ make -j"$(nproc)" ARCH=arm64 LLVM=1 O=out Image
 
 `aphelion_defconfig` is the build source of truth. `aphelion_release.config` is
 preserved in-tree but is not applied or validated by any script or CI job. CI
-explicitly verifies these six config invariants after `olddefconfig`:
+explicitly verifies these config invariants after `olddefconfig`:
 `CONFIG_MODULES=y`, `CONFIG_MODVERSIONS=y`, `CONFIG_APHELION_NATIVE_MODS=y`,
-`CONFIG_SMP=y`, `CONFIG_PREEMPT_BUILD=y` and `CONFIG_MODULE_UNLOAD=y`. The
-current defconfig additionally selects `CONFIG_MODULE_SIG_SHA1=y` /
-`CONFIG_MODULE_SIG_HASH="sha1"`, `CONFIG_RANDSTRUCT_NONE=y`,
-`CONFIG_LOCALVERSION="-aphelion-v1.9.0-nightly"` with
-`CONFIG_LOCALVERSION_AUTO` unset, and keeps `CONFIG_ZERO_CALL_USED_REGS`,
-`CONFIG_SLUB_DEBUG`, `CONFIG_WQ_WATCHDOG` and `CONFIG_PM_DEBUG` disabled.
+`CONFIG_SMP=y`, `CONFIG_PREEMPT_BUILD=y`, `CONFIG_MODULE_UNLOAD=y`,
+`CONFIG_MODULE_SIG_SHA1=y`, `CONFIG_MODULE_SIG_HASH="sha1"` and
+`CONFIG_RANDSTRUCT_NONE=y`; `CONFIG_ZERO_CALL_USED_REGS`, `CONFIG_SLUB_DEBUG`,
+`CONFIG_WQ_WATCHDOG`, `CONFIG_PM_DEBUG` and `CONFIG_LOCALVERSION_AUTO` must be
+disabled; and `CONFIG_LOCALVERSION` must match the value in
+`arch/arm64/configs/aphelion_defconfig`.
 
 ## 4. Incremental Acceleration
 
@@ -143,43 +146,44 @@ with `scripts/audit_native_mod.py` (kCFI, consumed exports and import
 namespace checks against the stock ABI manifest or local stock `.ko` files).
 
 `scripts/validate_kmi.py` is a standalone, read-only validation tool for
-checking a full build's KMI metadata. **The GitHub Actions workflow does not
-currently invoke it**, so run it manually against `out/` before packaging or
-releasing. Pinned read-only baselines in `android/`:
+checking a full build's KMI metadata. The GitHub Actions `build` job invokes
+it after the unified build and before packaging/upload (see Section 6). For
+local builds, run it manually against `out/` before packaging or releasing.
+Pinned read-only baselines in `android/`:
 
-- `android/kmi_baseline_v1.8.0.symvers` — v1.8.0 `vmlinux.symvers` baseline
-  (15,376 symbols; SHA-256
-  `3ca632631862e090ab7f1507775a81cc44ab7f4ead2c8da90d9a1587cfa24e97`).
-- `android/kmi_baseline_v1.8.0.vermagic` — v1.8.0 vermagic line
-  (`6.1.183-aphelion-v1.8.0+ ...`; SHA-256
-  `3052a2df35b30a3a1d54eebdfd0e2683fa1ba83ce3a2dbcda6910aafc978ea78`).
+- `android/kmi_baseline_v1.9.0-nightly.symvers` — `vmlinux.symvers` baseline
+  for `6.1.195-aphelion-v1.9.0-nightly+` (15,875 symbols; SHA-256
+  `c518b26adb83f93fe6e7d91f806e44e9252cfc457747e9858537ab31dacb64f2`).
+- `android/kmi_baseline_v1.9.0-nightly.vermagic` — vermagic line
+  (`6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64`;
+  SHA-256 `0f53532d45c696d383f990babe5aa1ffdd1d4ef944e388e0b18eaaa33a65b330`).
+- `android/kmi_baseline_v1.8.0.symvers` and `.vermagic` — historical v1.8.0
+  (`6.1.183-aphelion-v1.8.0+`) baselines retained for reference only.
 - `android/abi_gki_aarch64` and `android/abi_gki_aarch64_mtk` — KMI symbol lists.
 - `android/abi_gki_aarch64.stg` — ABI STG used for symbol presence reporting.
 
-> [!NOTE]
-> Both baseline files still describe the `6.1.183-aphelion-v1.8.0+` release
-> and have not been regenerated for the current
-> `6.1.195-aphelion-v1.9.0-nightly+` kernel. Do not treat them as a passing
-> gate for the current tree until regenerated.
-
-When invoked with `--baseline`, `--vmlinux-symvers`, `--config`, `--kmi` and
-related options, `scripts/validate_kmi.py` enforces:
+CI invokes `scripts/validate_kmi.py` with `--baseline`,
+`--vmlinux-symvers`, `--allow-deferred-module-symbols`, `--config`, `--kmi`,
+`--stg`, `--utsrelease`, `--expected-release`, `--baseline-vermagic` and
+`--image`. It enforces:
 
 1. Every baseline exported symbol and CRC matches the new `vmlinux.symvers`
-   (including `module_layout`).
+   (including `module_layout`; baseline CRC `0x0b5e71d7`).
 2. All KMI symbols are present in the build's exports. With
-   `--allow-deferred-module-symbols` (image-only builds), symbols absent from
-   the vmlinux baseline and provided by in-tree modules (`arc4_crypt`,
-   `arc4_setkey`, `hci_cmd_sync_status`) may be deferred; otherwise pass
-   `--module-symvers` and, where applicable, `--modules-dir` to validate every
-   built `.ko` for expected `vermagic=` in `.modinfo` and `__versions` with
+   `--allow-deferred-module-symbols` (the 3-pass build does not build in-tree
+   modules), `arc4_crypt`, `arc4_setkey` and `hci_cmd_sync_status` are
+   reported as deferred module-provided symbols; the remaining 3,703 KMI
+   symbols must resolve from `vmlinux`. Passing `--module-symvers` and/or
+   `--modules-dir` instead validates module exports and every built `.ko` for
+   expected `vermagic=` in `.modinfo` and `__versions` with
    `CONFIG_MODVERSIONS=y`.
 3. Computed vermagic from `.config` + `utsrelease`/`--expected-release` matches
    the baseline, and the `Image` banner/UTS_RELEASE strings match.
 4. All KMI symbols exist in the STG. STG CRC equality is reported for
    diagnostics (`--stg-crc-mode report`) but not enforced because the
-   known-good Aphelion baseline itself differs from the AOSP STG CRCs;
-   baseline CRC equality is the authoritative compatibility gate.
+   known-good Aphelion baseline itself differs from the AOSP STG CRCs
+   (1,148 of 3,703 KMI CRCs match); baseline CRC equality is the authoritative
+   compatibility gate.
 
 `kernel/module/version.c` has permissive hooks (`check_version`,
 `check_modstruct_version`, `same_magic`; empty `module_layout`). They mask CRC
@@ -208,9 +212,12 @@ visible.
   v1.7.7` (archive SHA-256
   `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757`), runs
   `actionlint -shellcheck=shellcheck .github/workflows/build.yml`, shellchecks
-  `scripts/build_anykernel_zip.sh`, `scripts/build_aphelion_native.sh` and
-  `scripts/gen_aphelion_native_mods.sh`, and byte-compiles
-  `scripts/audit_native_mod.py` and `scripts/extract_vendor_symvers.py`.
+  `scripts/build_anykernel_zip.sh`, `scripts/build_aphelion_native.sh`,
+  `scripts/build_and_release.sh`, `scripts/gen_aphelion_native_mods.sh` and
+  `scripts/repack_vendor_boot.sh`, and byte-compiles `scripts/audit_native_mod.py`,
+  `scripts/audit_vendor_symbols.py`, `scripts/check_vendor_module_crcs.py`,
+  `scripts/extract_vendor_symvers.py`, `scripts/test_multi_manager.py` and
+  `scripts/validate_kmi.py`.
 - **build job** (`ubuntu-24.04`, `needs: lint`, 240 min timeout):
   - Checks out source with `fetch-depth: 0` and `submodules: recursive`.
   - Validates `mode` and `ccache_max_gib`, computes commit committer time into
@@ -233,11 +240,16 @@ visible.
     sloppiness; computes `BUILD_JOBS` from CPU count and available memory; adds
     a 4 GB swapfile when RAM is under 12 GB and no swap exists.
   - Configures `aphelion_defconfig` + `olddefconfig` + `syncconfig`, asserts
-    the six required config options listed in Section 3, and derives
-    `EXPECTED_RELEASE` via `make kernelrelease` and `EXPECTED_VERMAGIC` as
-    `${EXPECTED_RELEASE} SMP preempt mod_unload modversions aarch64`.
+    the config invariants listed in Section 3, and derives `EXPECTED_RELEASE`
+    via `make kernelrelease` and `EXPECTED_VERMAGIC` as `${EXPECTED_RELEASE}
+    SMP preempt mod_unload modversions aarch64`.
   - Runs `scripts/build_aphelion_native.sh --target Image` with
     `CC="ccache clang"`, `THINLTO_CACHE_DIR` and `JOBS`/`PAHOLE_JOBS`.
+  - Runs `scripts/validate_kmi.py` against the pinned v1.9.0-nightly baseline
+    with `--allow-deferred-module-symbols`, `out/vmlinux.symvers`,
+    `out/.config`, the KMI symbol lists, STG, `utsrelease.h`, `Image` and
+    `EXPECTED_RELEASE` (logs to `ci-out/logs/kmi-validation.log`); any
+    validation error fails the job before packaging or upload.
   - `package_ak3` step (only when `mode == flashable`): packages
     `ci-out/artifacts/anykernel3/Aphelion-Kernel-<rel_tag>-<commit12>-MT6897.zip`
     where `<rel_tag>` is derived from `EXPECTED_RELEASE` (for example
@@ -247,17 +259,20 @@ visible.
     `ci-out/artifacts/kernel/` with a `SHA256SUMS` file.
   - Always writes the job summary and uploads logs; saves ccache and ThinLTO
     cache after success or failure once ccache prep succeeded.
-  - Action references are tag-pinned, not commit-pinned:
-    `actions/checkout@v7`, `actions/cache/restore@v6`, `actions/cache/save@v6`,
-    `actions/upload-artifact@v7`.
+  - Action references are pinned by commit SHA:
+    `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1),
+    `actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9` and
+    `actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0),
+    `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9`
+    (v7.0.2).
 
 ### Artifacts and checksums
 
 Artifacts are retained for 14 days:
 
 - `aphelion-build-logs` (always, `if-no-files-found: warn`): `configure.log`,
-  `build.log`, `dependencies.log`, `build-info.txt`, `ccache-stats.txt`, and
-  `anykernel3-package.txt` when packaged.
+  `build.log`, `dependencies.log`, `kmi-validation.log`, `build-info.txt`,
+  `ccache-stats.txt`, and `anykernel3-package.txt` when packaged.
 - `aphelion-kernel` (on success; both modes): `Image`, `kernel.config`,
   `build-info.txt`, `SHA256SUMS` (verified at staging time).
 - `aphelion-anykernel3` (on success and `mode == flashable`): the AnyKernel3 ZIP
@@ -305,9 +320,8 @@ scripts/build_anykernel_zip.sh \
 ```
 
 If `--expected-vermagic` is omitted, the script falls back to
-`android/kmi_baseline_v1.8.0.vermagic` (which still describes v1.8.0 /
-6.1.183) and will reject the current release until that baseline is
-regenerated. Always pass the explicit current release/vermagic as CI does.
+`android/kmi_baseline_v1.9.0-nightly.vermagic` and derives
+`--expected-release` from its first field. CI passes both explicitly.
 
 Compilation or packaging success is not boot, vendor-module-load or
 performance validation. Always keep a verified stock `boot` backup and follow

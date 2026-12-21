@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout source for lint
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -77,8 +77,19 @@ jobs:
         run: |
           set -euo pipefail
           actionlint -shellcheck=shellcheck .github/workflows/build.yml
-          shellcheck scripts/build_anykernel_zip.sh scripts/build_aphelion_native.sh scripts/gen_aphelion_native_mods.sh
-          python3 -m py_compile scripts/audit_native_mod.py scripts/extract_vendor_symvers.py
+          shellcheck \
+            scripts/build_anykernel_zip.sh \
+            scripts/build_aphelion_native.sh \
+            scripts/build_and_release.sh \
+            scripts/gen_aphelion_native_mods.sh \
+            scripts/repack_vendor_boot.sh
+          python3 -m py_compile \
+            scripts/audit_native_mod.py \
+            scripts/audit_vendor_symbols.py \
+            scripts/check_vendor_module_crcs.py \
+            scripts/extract_vendor_symvers.py \
+            scripts/test_multi_manager.py \
+            scripts/validate_kmi.py
 
   build:
     needs: lint
@@ -87,7 +98,7 @@ jobs:
     steps:
       - name: Checkout kernel source
         id: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
@@ -163,7 +174,7 @@ jobs:
 
       - name: Restore pinned Neutron Clang toolchain from cache
         id: toolchain_cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/toolchains/neutron-clang
           key: toolchain-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30
@@ -196,14 +207,14 @@ jobs:
 
       - name: Save pinned Neutron Clang toolchain to cache
         if: ${{ success() && steps.toolchain_cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/toolchains/neutron-clang
           key: toolchain-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30
 
       - name: Restore ccache
         id: ccache_cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
@@ -213,7 +224,7 @@ jobs:
 
       - name: Restore ThinLTO cache
         id: thinlto_cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.thinlto-cache
           key: thinlto-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
@@ -263,12 +274,31 @@ jobs:
             'CONFIG_APHELION_NATIVE_MODS=y' \
             'CONFIG_SMP=y' \
             'CONFIG_PREEMPT_BUILD=y' \
-            'CONFIG_MODULE_UNLOAD=y'; do
+            'CONFIG_MODULE_UNLOAD=y' \
+            'CONFIG_MODULE_SIG_SHA1=y' \
+            'CONFIG_MODULE_SIG_HASH="sha1"' \
+            'CONFIG_RANDSTRUCT_NONE=y'; do
             if ! grep -Fqx "$req" "$cfg"; then
               echo "::error::Required kernel config missing: $req"
               exit 1
             fi
           done
+          for off in \
+            'CONFIG_ZERO_CALL_USED_REGS' \
+            'CONFIG_SLUB_DEBUG' \
+            'CONFIG_WQ_WATCHDOG' \
+            'CONFIG_PM_DEBUG' \
+            'CONFIG_LOCALVERSION_AUTO'; do
+            if ! grep -Fqx "# ${off} is not set" "$cfg"; then
+              echo "::error::Config option must remain disabled: ${off}"
+              exit 1
+            fi
+          done
+          expected_localversion="$(grep -E '^CONFIG_LOCALVERSION=' arch/arm64/configs/aphelion_defconfig | head -n 1)"
+          if [ -z "$expected_localversion" ] || ! grep -Fqx "$expected_localversion" "$cfg"; then
+            echo "::error::CONFIG_LOCALVERSION mismatch with aphelion_defconfig (expected: ${expected_localversion:-missing})"
+            exit 1
+          fi
           expected_release="$(make -s ARCH=arm64 LLVM=1 O="$out" kernelrelease)"
           echo "EXPECTED_RELEASE=${expected_release}" >> "$GITHUB_ENV"
           echo "EXPECTED_VERMAGIC=${expected_release} SMP preempt mod_unload modversions aarch64" >> "$GITHUB_ENV"
@@ -290,6 +320,25 @@ jobs:
             2>&1 | tee ci-out/logs/build.log
           ccache -s | tee ci-out/logs/ccache-stats.txt
           echo "unified_build_seconds=$(( $(date +%s) - start ))" | tee -a ci-out/logs/build-info.txt
+
+      - name: Validate KMI, CRC and vermagic
+        id: validate_kmi
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/out"
+          python3 scripts/validate_kmi.py \
+            --baseline android/kmi_baseline_v1.9.0-nightly.symvers \
+            --vmlinux-symvers "$out/vmlinux.symvers" \
+            --allow-deferred-module-symbols \
+            --config "$out/.config" \
+            --kmi android/abi_gki_aarch64 \
+            --kmi android/abi_gki_aarch64_mtk \
+            --stg android/abi_gki_aarch64.stg \
+            --utsrelease "$out/include/generated/utsrelease.h" \
+            --expected-release "${EXPECTED_RELEASE}" \
+            --baseline-vermagic android/kmi_baseline_v1.9.0-nightly.vermagic \
+            --image "$out/arch/arm64/boot/Image" \
+            2>&1 | tee ci-out/logs/kmi-validation.log
 
       - name: Package flashable AnyKernel3 ZIP
         if: ${{ inputs.mode == 'flashable' }}
@@ -361,21 +410,21 @@ jobs:
 
       - name: Save ccache
         if: ${{ always() && steps.ccache_prepare.outcome == 'success' && steps.ccache_cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
 
       - name: Save ThinLTO cache
         if: ${{ always() && steps.ccache_prepare.outcome == 'success' && steps.thinlto_cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.thinlto-cache
           key: thinlto-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
 
       - name: Upload flashable AnyKernel3 ZIP
         if: ${{ success() && inputs.mode == 'flashable' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aphelion-anykernel3
           path: ci-out/artifacts/anykernel3/
@@ -384,7 +433,7 @@ jobs:
 
       - name: Upload raw kernel Image
         if: ${{ success() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aphelion-kernel
           path: ci-out/artifacts/kernel/
@@ -393,7 +442,7 @@ jobs:
 
       - name: Upload build logs
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aphelion-build-logs
           path: ci-out/logs/
