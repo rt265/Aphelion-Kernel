@@ -128,7 +128,6 @@ int mtk_qos_probe(struct platform_device *pdev,
 		}
 	}
 
-	qos->soc = soc;
 	qos->dev = &pdev->dev;
 
 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
@@ -139,24 +138,28 @@ int mtk_qos_probe(struct platform_device *pdev,
 	qos->regsize = (unsigned int) resource_size(res);
 	qos_sram_init(qos->regs, qos->regsize);
 
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
-	qos->regs = devm_ioremap_resource(&pdev->dev, res);
-	if (IS_ERR(qos->regs))
-		pr_info("mtkqos: share not use sram\n");
-	else {
-		pr_info("mtkqos: find share sram node\n");
-		qos->regsize = (unsigned int) resource_size(res);
-		qos_share_init_sram(qos->regs, qos->regsize);
-	}
+	{
+		void __iomem *share_regs;
 
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 2);
-	qos->regs = devm_ioremap_resource(&pdev->dev, res);
-	if (IS_ERR(qos->regs))
-		pr_info("mtkqos: not using ext share sram\n");
-	else {
-		pr_info("mtkqos: find share sram ext node\n");
-		qos->regsize = (unsigned int) resource_size(res);
-		qos_share_init_sram_ext(qos->regs, qos->regsize);
+		res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
+		share_regs = devm_ioremap_resource(&pdev->dev, res);
+		if (IS_ERR(share_regs))
+			pr_info("mtkqos: share not use sram\n");
+		else {
+			pr_info("mtkqos: find share sram node\n");
+			qos_share_init_sram(share_regs,
+					    (unsigned int)resource_size(res));
+		}
+
+		res = platform_get_resource(pdev, IORESOURCE_MEM, 2);
+		share_regs = devm_ioremap_resource(&pdev->dev, res);
+		if (IS_ERR(share_regs))
+			pr_info("mtkqos: not using ext share sram\n");
+		else {
+			pr_info("mtkqos: find share sram ext node\n");
+			qos_share_init_sram_ext(share_regs,
+						(unsigned int)resource_size(res));
+		}
 	}
 
 	if (mtk_qos_enable) {
