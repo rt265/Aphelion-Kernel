@@ -6,6 +6,7 @@
 SCHED_SRC ?= $(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sched
 
 ccflags-y += \
+	-I$(srctree) \
 	-I$(src) \
 	-I$(SCHED_SRC)
 

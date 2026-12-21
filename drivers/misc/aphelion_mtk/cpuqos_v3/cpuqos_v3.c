@@ -41,6 +41,8 @@
 #include <trace/hooks/cgroup.h>
 #include <trace/hooks/fpsimd.h>
 
+#include <linux/sched/cputime.h>
+#include <kernel/sched/sched.h>
 #include <common.h>
 
 #define MAX_GROUPS		7
