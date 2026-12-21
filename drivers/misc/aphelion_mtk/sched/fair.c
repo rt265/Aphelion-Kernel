@@ -366,7 +366,7 @@ eenv_pd_max_util(int gear_idx, struct energy_env *eenv, struct cpumask *pd_cpus,
 	if (eenv->pds_max_util[gear_idx][dst_idx] != -1)
 		return  eenv->pds_max_util[gear_idx][dst_idx];
 
-	for_each_cpu(cpu, pd_cpus) {
+	for_each_cpu_and(cpu, pd_cpus, cpu_active_mask) {
 		struct task_struct *tsk = (cpu == dst_cpu) ? p : NULL;
 		unsigned long util = cpu_util_next(cpu, p, dst_cpu);
 		unsigned long cpu_util;
@@ -1766,7 +1766,7 @@ static void mtk_find_best_candidates(struct cpumask *candidates, struct task_str
 		cnt = sort_thermal_headroom(cpus, cpu_order, in_irq);
 
 		for (i = 0; i < cnt; i++) {
-			cpu = in_irq ? cpu_order[0] + i : cpu_order[i];
+			cpu = cpu_order[i];
 #else
 		for_each_cpu(cpu, cpus) {
 #endif
