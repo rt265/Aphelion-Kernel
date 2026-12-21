@@ -64,6 +64,26 @@ Do not enable unsafe ccache sloppiness settings such as `file_macro`,
 `scripts/build_and_release.sh` both reset sloppiness to empty and keep only
 compression enabled.
 
+### Module Signing Key
+
+`CONFIG_MODULE_SIG_KEY` is pinned to the committed public test key
+`android/aphelion_test_module_signing_key.pem` (RSA 4096, self-signed X.509,
+CN `Aphelion test module signing key (public test key, not a secret)`,
+SHA-256 `257a582353e161c98e56b1de5528d92ddd250a9f03af00dee28f93c683db572e`).
+Kernel's default `certs/signing_key.pem` is generated fresh on every clean
+build, which changes the embedded certificate and module signatures between
+builds. The pinned key removes that per-build key generation from the
+reproducibility surface. Like the AVB test key
+`Documentation/releases/testkey_rsa2048.pem`, it is deliberately public and
+non-secret and provides no authenticity guarantee; never use it for
+production signing.
+
+Kbuild extracts `${OUT}/certs/signing_key.x509` from the configured PEM during
+Pass 1. `scripts/build_aphelion_native.sh` resolves `CONFIG_MODULE_SIG_KEY`
+(source-tree-relative, output-tree-relative or absolute), signs every Pass 2
+module with that key and extracted certificate, and fails if the configured
+key, certificate or `scripts/sign-file` is missing.
+
 ## 3. Compilation Commands
 
 The primary build is the 3-pass native module workflow
@@ -91,8 +111,9 @@ The three passes are:
    `cpufreq_sugov_ext`, `scheduler`, `ged`, `mali_kbase_mt6897_r44`,
    `mtk_fpsgo`, `nt36532` — then audit each module against the stock Lenovo
    6.1.138 ABI manifest (`drivers/misc/aphelion_mtk/stock_mt6897_abi.json`)
-   via `scripts/audit_native_mod.py`, strip debug info, sign with the kernel
-   build key when present, and compress with `zstd -19`.
+   via `scripts/audit_native_mod.py`, strip debug info, sign with the
+   configured `CONFIG_MODULE_SIG_KEY`/`certs/signing_key.x509`, and compress
+   with `zstd -19`.
 3. **Pass 3:** Re-link `vmlinux` + the requested target (`Image`) with
    `CONFIG_APHELION_NATIVE_MODS_DIR` pointing at the staged `.ko.zst` files.
    The script fails if the resulting `Image` exceeds 65,011,712 bytes (safe
@@ -128,11 +149,34 @@ preserved in-tree but is not applied or validated by any script or CI job. CI
 explicitly verifies these config invariants after `olddefconfig`:
 `CONFIG_MODULES=y`, `CONFIG_MODVERSIONS=y`, `CONFIG_APHELION_NATIVE_MODS=y`,
 `CONFIG_SMP=y`, `CONFIG_PREEMPT_BUILD=y`, `CONFIG_MODULE_UNLOAD=y`,
-`CONFIG_MODULE_SIG_SHA1=y`, `CONFIG_MODULE_SIG_HASH="sha1"` and
+`CONFIG_MODULE_SIG_SHA1=y`, `CONFIG_MODULE_SIG_HASH="sha1"`,
+`CONFIG_MODULE_SIG_KEY="android/aphelion_test_module_signing_key.pem"` and
 `CONFIG_RANDSTRUCT_NONE=y`; `CONFIG_ZERO_CALL_USED_REGS`, `CONFIG_SLUB_DEBUG`,
 `CONFIG_WQ_WATCHDOG`, `CONFIG_PM_DEBUG` and `CONFIG_LOCALVERSION_AUTO` must be
 disabled; and `CONFIG_LOCALVERSION` must match the value in
 `arch/arm64/configs/aphelion_defconfig`.
+
+### Debug Configuration Compile Gate
+
+`scripts/build_debug_kernel.sh` builds a standalone debug kernel to catch
+compile/link regressions in sanitizer and locking instrumentation without
+changing the release defconfig:
+
+```bash
+export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
+OUT=out-debug scripts/build_debug_kernel.sh --clean
+```
+
+It merges `arch/arm64/configs/aphelion_debug.config` (`CONFIG_KASAN=y`,
+`CONFIG_KASAN_GENERIC=y`, `# CONFIG_KASAN_HW_TAGS is not set`, `CONFIG_UBSAN=y`,
+`CONFIG_UBSAN_SANITIZE_ALL=y`, `CONFIG_PROVE_LOCKING=y`,
+`CONFIG_DEBUG_LOCK_ALLOC=y`, `CONFIG_KUNIT=y`, `CONFIG_KUNIT_TEST=y`) onto
+`aphelion_defconfig`, runs `olddefconfig`/`syncconfig`, asserts all resulting
+debug invariants (including `CONFIG_LOCKDEP=y`) and builds `Image` in the
+dedicated output directory. It does not embed the 6 MT6897 native modules,
+produce release artifacts, or replace `aphelion_defconfig`. Optional
+environment variables: `OUT` (default `out-debug`), `JOBS`, `DEFCONFIG`,
+`DEBUG_FRAGMENT`, `CC`, `LLVM_BIN`.
 
 ## 4. Incremental Acceleration
 
@@ -193,10 +237,27 @@ and these hooks must not be weakened or used as an alternative to preserving
 
 ## 6. GitHub Actions Remote Build
 
-Workflow: `.github/workflows/build.yml`, trigger `workflow_dispatch` only.
-Repository permissions are read-only (`contents: read`) and no secrets or
-private keys are used. Public repository runs, logs and artifacts are publicly
-visible.
+Workflow: `.github/workflows/build.yml`.
+
+Triggers:
+
+- `workflow_dispatch` — manual build with the inputs below.
+- `push` to `aphelion-public` — full `flashable` build and `debug-config` gate.
+- `push` of tags matching `v*` — same build/gate plus GitHub Release
+  publication after both succeed.
+- `pull_request` targeting `aphelion-public` — full `flashable` build and
+  `debug-config` gate.
+
+Push and pull-request runs ignore the manual-only inputs: `mode` defaults to
+`flashable` and `ccache_max_gib` defaults to `5`. Checkout uses `inputs.ref`
+when supplied, otherwise the pull-request head SHA, otherwise the pushed/selected
+commit SHA. Top-level repository permissions remain read-only
+(`contents: read`); only the tag-triggered `release` job receives
+`contents: write` and `actions: read`. No repository secrets or private keys
+are used; the `release` job uses the workflow's automatic `GITHUB_TOKEN`.
+Public repository runs, logs and artifacts are publicly visible. The only
+signing material committed to the repository consists of deliberately public
+test keys (Section 2 and `Documentation/releases/testkey_rsa2048.pem`).
 
 ### Inputs
 
@@ -213,7 +274,8 @@ visible.
   `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757`), runs
   `actionlint -shellcheck=shellcheck .github/workflows/build.yml`, shellchecks
   `scripts/build_anykernel_zip.sh`, `scripts/build_aphelion_native.sh`,
-  `scripts/build_and_release.sh`, `scripts/gen_aphelion_native_mods.sh` and
+  `scripts/build_and_release.sh`, `scripts/build_debug_kernel.sh`,
+  `scripts/gen_aphelion_native_mods.sh` and
   `scripts/repack_vendor_boot.sh`, and byte-compiles `scripts/audit_native_mod.py`,
   `scripts/audit_vendor_symbols.py`, `scripts/check_vendor_module_crcs.py`,
   `scripts/extract_vendor_symvers.py`, `scripts/test_multi_manager.py` and
@@ -265,6 +327,24 @@ visible.
     `actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0),
     `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9`
     (v7.0.2).
+- **debug-config job** (`ubuntu-24.04`, `needs: lint`, 240 min timeout, runs in
+  parallel with `build`): checks out the same source/toolchain, restores or
+  downloads the pinned Neutron Clang toolchain (without saving a duplicate
+  toolchain cache), and runs `scripts/build_debug_kernel.sh --clean` with
+  `OUT=$GITHUB_WORKSPACE/out-debug`. This builds an arm64 `Image` from
+  `aphelion_defconfig` merged with `arch/arm64/configs/aphelion_debug.config`
+  (KASAN generic, UBSAN, lockdep, KUnit tests) and asserts the debug config
+  invariants before compiling. It uploads `ci-out/logs/` as
+  `aphelion-debug-logs` (`debug-dependencies.log`, `debug-toolchain.txt`,
+  `debug-build.log`, `debug.config`).
+- **release job** (`ubuntu-24.04`, `needs: [build, debug-config]`, triggered
+  only by `push` of tags matching `v*`): runs with job-scoped
+  `contents: write` and `actions: read`; downloads the `aphelion-anykernel3`
+  and `aphelion-kernel` artifacts, verifies the ZIP `.sha256` and kernel
+  `SHA256SUMS`, then creates or updates the GitHub Release for the tag using
+  `gh release create`/`gh release upload --clobber`. Release assets are the
+  AnyKernel3 ZIP and `.sha256`, raw `Image`, `SHA256SUMS`, `kernel.config` and
+  `build-info.txt`. Otherwise the workflow remains read-only.
 
 ### Artifacts and checksums
 
@@ -277,12 +357,21 @@ Artifacts are retained for 14 days:
   `build-info.txt`, `SHA256SUMS` (verified at staging time).
 - `aphelion-anykernel3` (on success and `mode == flashable`): the AnyKernel3 ZIP
   and its `.sha256` sidecar (no directory-level `SHA256SUMS`).
+- `aphelion-debug-logs` (always from the `debug-config` job, `if-no-files-found: warn`):
+  `debug-build.log`, `debug-dependencies.log`, `debug-toolchain.txt` and
+  `debug.config`.
+
+Additional pinned action used by the release job:
+`actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333`
+(v8.0.2).
 
 CI does not produce a `boot.img`; the 64 MiB AVB-signed `boot.img` is produced
 locally by `scripts/build_and_release.sh`. No DTB/DTBO artifact is produced: no
 MT6897 board DTS exists in `arch/arm64/boot/dts`; the device uses stock
-DTBO/vendor_boot. Private boot templates, signing keys, AI/research files,
-prompts, logs and credentials are never packaged or published.
+DTBO/vendor_boot. Private boot templates, private/production signing keys,
+AI/research files, prompts and credentials are never packaged or published;
+the committed AVB and module-signing test keys are public test material, not
+secrets.
 
 ## 7. Kernel-only AnyKernel3 Recovery ZIP
 

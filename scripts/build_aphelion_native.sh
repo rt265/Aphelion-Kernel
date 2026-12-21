@@ -182,19 +182,35 @@ build_and_stage() {
 			--built "${ko}"
 	fi
 
-	# Strip debug info, sign with kernel build key (if present), and compress zstd-19
+	# Strip debug info, sign with the configured kernel build key, and compress zstd-19
 	local stripped="${STAGE_DIR}/${modname}.ko"
 	cp "${ko}" "${stripped}"
 	llvm-strip --strip-debug "${stripped}"
-	if [[ -x "${OUT}/scripts/sign-file" && -f "${OUT}/certs/signing_key.pem" && -f "${OUT}/certs/signing_key.x509" ]]; then
-		local sig_hash
-		sig_hash="$(sed -n 's/^CONFIG_MODULE_SIG_HASH="\(.*\)"/\1/p' "${OUT}/.config" | head -n 1)"
-		sig_hash="${sig_hash:-sha1}"
-		"${OUT}/scripts/sign-file" "${sig_hash}" \
-			"${OUT}/certs/signing_key.pem" \
-			"${OUT}/certs/signing_key.x509" \
-			"${stripped}"
+	local sig_key sig_cert sig_hash
+	sig_key="$(sed -n 's/^CONFIG_MODULE_SIG_KEY="\(.*\)"/\1/p' "${OUT}/.config" | head -n 1)"
+	sig_key="${sig_key:-certs/signing_key.pem}"
+	if [[ "${sig_key}" != /* && "${sig_key}" != pkcs11:* ]]; then
+		if [[ -f "${SRCTREE}/${sig_key}" ]]; then
+			sig_key="${SRCTREE}/${sig_key}"
+		else
+			sig_key="${OUT}/${sig_key}"
+		fi
 	fi
+	sig_cert="${OUT}/certs/signing_key.x509"
+	if [[ "${sig_key}" == pkcs11:* ]]; then
+		echo "ERROR: PKCS#11 CONFIG_MODULE_SIG_KEY is not supported by this build script" >&2
+		exit 1
+	fi
+	if [[ ! -x "${OUT}/scripts/sign-file" || ! -f "${sig_key}" || ! -f "${sig_cert}" ]]; then
+		echo "ERROR: module signing artifacts missing (key=${sig_key}, cert=${sig_cert}, sign-file=${OUT}/scripts/sign-file)" >&2
+		exit 1
+	fi
+	sig_hash="$(sed -n 's/^CONFIG_MODULE_SIG_HASH="\(.*\)"/\1/p' "${OUT}/.config" | head -n 1)"
+	sig_hash="${sig_hash:-sha1}"
+	"${OUT}/scripts/sign-file" "${sig_hash}" \
+		"${sig_key}" \
+		"${sig_cert}" \
+		"${stripped}"
 	stat -c%s "${stripped}" > "${STAGE_DIR}/${modname}.ko.size"
 	zstd -19 -f -q "${stripped}" -o "${STAGE_DIR}/${modname}.ko.zst"
 	rm -f "${stripped}"

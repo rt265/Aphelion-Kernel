@@ -155,7 +155,7 @@ fastboot flash vendor_boot_a released/vendor_boot.img
 2. **Strips Debug Symbols**: Applies `llvm-strip --strip-unneeded` to minimize memory footprint.
 3. **Unpacks Ramdisk**: Extracts `vendor_ramdisk/ramdisk.cpio` from your base `vendor_boot.img` using `magiskboot`.
 4. **Replaces Touch Module**: Injects the fixed `nt36532.ko` into `lib/modules/` inside the ramdisk and regenerates the CPIO archive.
-5. **Repacks & Signs**: Re-assembles `vendor_boot.img` with `magiskboot` and signs it using AVB test keys (`SHA256_RSA2048`).
+5. **Repacks & Signs**: Re-assembles `vendor_boot.img` with `magiskboot` and signs it using the committed public AVB test key (`Documentation/releases/testkey_rsa2048.pem`, `SHA256_RSA2048`).
 6. **Optional Auto-Flash**: Append `--flash` while connected via ADB/fastbootd to flash directly to your device.
 
 ### 4. Rollback Procedure
@@ -213,9 +213,16 @@ make ARCH=arm64 LLVM=1 O=out olddefconfig
 make -j"$(nproc)" ARCH=arm64 LLVM=1 O=out Image
 ```
 
+Optional debug compile gate (KASAN generic + UBSAN + lockdep + KUnit tests; standalone debug `Image`, no embedded modules or release artifacts):
+
+```bash
+OUT=out-debug scripts/build_debug_kernel.sh --clean
+```
+
 - **Toolchain enforcement:** CI downloads the pinned Neutron Clang `06092026` archive, verifies its SHA-256, checks that `clang --version` reports LLVM 24.0.0git, and uses separate toolchain/ccache/ThinLTO cache keys.
-- **Configuration:** `arch/arm64/configs/aphelion_defconfig` is the build source of truth; `arch/arm64/configs/aphelion_release.config` is a preserved release snapshot that is not applied by any script or CI job.
-- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) supports manual `flashable` (AnyKernel3 ZIP) and `image_only` builds with the pinned toolchain, validates KMI/CRC/vermagic against `android/kmi_baseline_v1.9.0-nightly.*` before packaging, and pins all actions by commit SHA.
+- **Configuration:** `arch/arm64/configs/aphelion_defconfig` is the build source of truth; `arch/arm64/configs/aphelion_release.config` is a preserved release snapshot that is not applied by any script or CI job. `arch/arm64/configs/aphelion_debug.config` is a merge fragment used only by the debug compile gate.
+- **Signing keys:** Module signing uses the committed public test key `android/aphelion_test_module_signing_key.pem` (pinned via `CONFIG_MODULE_SIG_KEY`); local `boot.img` repacking uses `Documentation/releases/testkey_rsa2048.pem`. Both are public test keys, not secrets or production signing keys.
+- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) triggers on `workflow_dispatch`, pushes to `aphelion-public`, `v*` tags, and pull requests targeting `aphelion-public` (default `flashable`; manual `image_only` also supported). A parallel debug-config job compiles the KASAN/UBSAN/lockdep/KUnit configuration, KMI/CRC/vermagic are validated against `android/kmi_baseline_v1.9.0-nightly.*` before packaging, all actions are pinned by commit SHA, and `v*` tags publish a GitHub Release after the build and debug gates pass.
 - **Object caching:** Intermediate `.o` files are preserved in `out/` for fast incremental rebuilds.
 
 For detailed compilation instructions, see [Documentation/build.md](Documentation/build.md).

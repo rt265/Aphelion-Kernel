@@ -21,12 +21,20 @@ on:
         required: false
         default: "5"
         type: string
+  push:
+    branches:
+      - aphelion-public
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - aphelion-public
 
 permissions:
   contents: read
 
 concurrency:
-  group: aphelion-build-${{ github.ref }}-${{ inputs.mode }}
+  group: aphelion-build-${{ github.ref }}-${{ inputs.mode || 'flashable' }}
   cancel-in-progress: false
 
 env:
@@ -81,6 +89,7 @@ jobs:
             scripts/build_anykernel_zip.sh \
             scripts/build_aphelion_native.sh \
             scripts/build_and_release.sh \
+            scripts/build_debug_kernel.sh \
             scripts/gen_aphelion_native_mods.sh \
             scripts/repack_vendor_boot.sh
           python3 -m py_compile \
@@ -100,7 +109,7 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
@@ -108,9 +117,9 @@ jobs:
       - name: Prepare build metadata
         id: prepare
         env:
-          BUILD_MODE_INPUT: ${{ inputs.mode }}
+          BUILD_MODE_INPUT: ${{ inputs.mode || 'flashable' }}
           CHECKED_OUT_REF: ${{ inputs.ref || github.ref }}
-          CCACHE_MAX_GIB_INPUT: ${{ inputs.ccache_max_gib }}
+          CCACHE_MAX_GIB_INPUT: ${{ inputs.ccache_max_gib || '5' }}
         run: |
           set -euo pipefail
           case "${BUILD_MODE_INPUT}" in
@@ -277,6 +286,7 @@ jobs:
             'CONFIG_MODULE_UNLOAD=y' \
             'CONFIG_MODULE_SIG_SHA1=y' \
             'CONFIG_MODULE_SIG_HASH="sha1"' \
+            'CONFIG_MODULE_SIG_KEY="android/aphelion_test_module_signing_key.pem"' \
             'CONFIG_RANDSTRUCT_NONE=y'; do
             if ! grep -Fqx "$req" "$cfg"; then
               echo "::error::Required kernel config missing: $req"
@@ -341,7 +351,7 @@ jobs:
             2>&1 | tee ci-out/logs/kmi-validation.log
 
       - name: Package flashable AnyKernel3 ZIP
-        if: ${{ inputs.mode == 'flashable' }}
+        if: ${{ (inputs.mode || 'flashable') == 'flashable' }}
         id: package_ak3
         run: |
           set -euo pipefail
@@ -423,7 +433,7 @@ jobs:
           key: thinlto-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-${{ steps.cache_keys.outputs.config_hash }}-${{ github.run_number }}-${{ github.run_attempt }}
 
       - name: Upload flashable AnyKernel3 ZIP
-        if: ${{ success() && inputs.mode == 'flashable' }}
+        if: ${{ success() && (inputs.mode || 'flashable') == 'flashable' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aphelion-anykernel3
@@ -448,3 +458,154 @@ jobs:
           path: ci-out/logs/
           if-no-files-found: warn
           retention-days: 14
+
+  debug-config:
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Prepare debug build metadata
+        run: |
+          set -euo pipefail
+          mkdir -p ci-out/logs
+          commit_epoch="$(git log -1 --format=%ct)"
+          build_timestamp="$(TZ=UTC LC_ALL=C date -d "@${commit_epoch}" '+%a %b %d %H:%M:%S UTC %Y')"
+          {
+            echo "SOURCE_DATE_EPOCH=${commit_epoch}"
+            echo "KBUILD_BUILD_TIMESTAMP=${build_timestamp}"
+            echo "debug_build_timestamp=${build_timestamp}"
+          } >> "$GITHUB_ENV"
+
+      - name: Free disk space
+        run: |
+          set -euo pipefail
+          avail_gb=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          if [ "${avail_gb:-0}" -lt 25 ]; then
+            sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          fi
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev libncurses-dev cpio kmod rsync \
+            python3 pahole build-essential ca-certificates curl patch \
+            zip unzip xz-utils zstd tar gzip 2>&1 | tee ci-out/logs/debug-dependencies.log
+          sudo apt-get clean
+
+      - name: Restore pinned Neutron Clang toolchain from cache
+        id: toolchain_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/toolchains/neutron-clang
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-neutron-clang-06092026-531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30
+
+      - name: Download pinned Neutron Clang 06092026 toolchain
+        if: ${{ steps.toolchain_cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/${TOOLCHAIN_NAME}.tar.zst"
+          url="https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/${TOOLCHAIN_TAG}/${TOOLCHAIN_NAME}.tar.zst"
+          curl --fail --show-error --location --retry 3 --retry-delay 5 "$url" -o "$archive"
+          echo "${TOOLCHAIN_SHA256}  ${archive}" | sha256sum -c -
+          mkdir -p "$TOOLCHAIN_DIR"
+          tar --zstd -xf "$archive" -C "$TOOLCHAIN_DIR"
+          rm -f "$archive"
+
+      - name: Activate Clang toolchain
+        run: |
+          set -euo pipefail
+          for tool in clang clang++ ld.lld lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readobj llvm-readelf llvm-strip; do
+            test -x "$TOOLCHAIN_DIR/bin/$tool"
+          done
+          version="$("$TOOLCHAIN_DIR/bin/clang" --version | head -1)"
+          if ! printf '%s\n' "$version" | grep -Fq "Neutron clang version 24.0.0git"; then
+            echo "::error::Unexpected compiler version: $version"
+            exit 1
+          fi
+          echo "$TOOLCHAIN_DIR/bin" >> "$GITHUB_PATH"
+          printf '%s\n' "$version" | tee ci-out/logs/debug-toolchain.txt
+
+      - name: Build debug kernel (KASAN/UBSAN/lockdep/KUNIT)
+        run: |
+          set -euo pipefail
+          export PATH="$TOOLCHAIN_DIR/bin:$PATH"
+          start=$(date +%s)
+          OUT="$GITHUB_WORKSPACE/out-debug" JOBS="$(nproc)" \
+            scripts/build_debug_kernel.sh --clean \
+            2>&1 | tee ci-out/logs/debug-build.log
+          cp out-debug/.config ci-out/logs/debug.config
+          echo "debug_build_seconds=$(( $(date +%s) - start ))" | tee -a ci-out/logs/debug-build.log
+
+      - name: Upload debug build logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aphelion-debug-logs
+          path: ci-out/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  release:
+    needs: [build, debug-config]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download AnyKernel3 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aphelion-anykernel3
+          path: release-assets/anykernel3
+
+      - name: Download raw kernel artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aphelion-kernel
+          path: release-assets/kernel
+
+      - name: Verify release checksums
+        run: |
+          set -euo pipefail
+          (cd release-assets/anykernel3 && sha256sum -c ./*.sha256)
+          (cd release-assets/kernel && sha256sum -c SHA256SUMS)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(
+            release-assets/anykernel3/*.zip
+            release-assets/anykernel3/*.sha256
+            release-assets/kernel/Image
+            release-assets/kernel/SHA256SUMS
+            release-assets/kernel/kernel.config
+            release-assets/kernel/build-info.txt
+          )
+          if ((${#assets[@]} == 0)); then
+            echo "::error::No release assets found"
+            exit 1
+          fi
+          if gh release view "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" "${assets[@]}" --clobber --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "${TAG_NAME}" "${assets[@]}" \
+              --repo "${GITHUB_REPOSITORY}" --verify-tag \
+              --title "Aphelion Kernel ${TAG_NAME}" --generate-notes
+          fi
