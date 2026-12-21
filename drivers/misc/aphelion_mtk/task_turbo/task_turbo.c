@@ -328,20 +328,18 @@ static void probe_android_vh_alter_futex_plist_add(void *ignore, struct plist_no
 		return;
 	}
 
-	plist_for_each_entry_safe(this, next, hb_chain, list) {
-		this_turbo = is_turbo_task(this->task);
-		if ((!this->pi_state || !this->rt_waiter) && !this_turbo) {
-			this_node = &this->list;
-			trace_turbo_futex_plist_add(prev_pid, prev_turbo,
-					this->task->pid, this_turbo);
-			list_add(&current_node->node_list,
-				 this_node->node_list.prev);
-			*already_on_hb = true;
-			return;
-		}
-		prev_pid = this->task->pid;
-		prev_turbo = this_turbo;
-	}
+	/*
+	 * Do not splice raw node_list into a plist_head without updating
+	 * prio_list/prio ordering, which corrupts futex wait-queue invariants.
+	 * Fall back to core futex_queue() plist_add() for safe insertion.
+	 */
+	(void)this;
+	(void)next;
+	(void)current_node;
+	(void)this_node;
+	(void)prev_pid;
+	(void)prev_turbo;
+	(void)this_turbo;
 
 	*already_on_hb = false;
 }
@@ -1074,7 +1072,7 @@ static inline bool cgroup_check_set_turbo(struct task_struct *p)
 	/* set critical tasks for UI or UX to turbo */
 	return (turbo_data->render ||
 	       (p == p->group_leader &&
-		p->real_parent->pid != 1));
+		p->real_parent && p->real_parent->pid != 1));
 }
 
 /*
