@@ -2052,7 +2052,7 @@ static void __exit adios_exit(void) {
 	kmem_cache_destroy(adios_rq_data_cache);
 }
 
-module_init(adios_init);
+subsys_initcall(adios_init);
 module_exit(adios_exit);
 
 MODULE_AUTHOR(ADIOS_AUTHOR);
