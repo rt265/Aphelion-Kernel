@@ -10,7 +10,7 @@
 #
 # Pass 1: Build base vmlinux + Module.symvers with CONFIG_APHELION_NATIVE_MODS=y
 #         and CONFIG_APHELION_NATIVE_MODS_DIR="" (empty table).
-# Pass 2: Compile the 6 source-built MT6897 modules out-of-tree against Pass 1,
+# Pass 2: Compile the 13 source-built MT6897 modules out-of-tree against Pass 1,
 #         audit against stock Lenovo 6.1.138 ABI (kCFI + consumed exports + import_ns),
 #         strip debug info, sign with the kernel build key, and zstd-19 compress.
 # Pass 3: Re-link vmlinux + Image (and optional Image.gz) with
@@ -46,7 +46,7 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,scheduler,mtk_core_ctl,ged,mali_kbase_mt6897_r44,mtk_fpsgo,nt36532"
+TARGETS="cpufreq_sugov_ext,scheduler,mtk_core_ctl,task_turbo,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
 
 # Prefer explicit LLVM_BIN or system llvm-17 if clang is not already in PATH
 if [[ -z "${LLVM_BIN:-}" ]] && ! command -v clang >/dev/null 2>&1 && [[ -x /usr/lib/llvm-17/bin/clang ]]; then
@@ -114,10 +114,10 @@ if [[ -n "${THINLTO_CACHE_DIR:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Pass 2: build 6 MT6897 replacement modules in dependency order
+# Pass 2: build 13 MT6897 replacement modules in dependency order
 # ---------------------------------------------------------------------------
 p2_start=$(date +%s)
-echo ">>> [Pass 2] Building 6 MT6897 native modules..."
+echo ">>> [Pass 2] Building 13 MT6897 native modules..."
 rm -rf "${STAGE_DIR}" "${SYMVERS_DIR}"
 mkdir -p "${STAGE_DIR}" "${SYMVERS_DIR}"
 
@@ -129,7 +129,9 @@ if [[ -n "${STOCK_MODS}" && -d "${STOCK_MODS}" ]]; then
 		--exclude "${TARGETS}" \
 		--out "${SYMVERS_DIR}/base_vendor.symvers"
 elif [[ -f "${VENDOR_SYMVERS}" ]]; then
-	cp "${VENDOR_SYMVERS}" "${SYMVERS_DIR}/base_vendor.symvers"
+	# Exclude replaced modules so newly built Module.symvers supply authoritative exports.
+	awk -v ex=",${TARGETS}," 'NF>=3 && index(ex, ","$3",")==0' \
+		"${VENDOR_SYMVERS}" > "${SYMVERS_DIR}/base_vendor.symvers"
 else
 	echo "ERROR: neither STOCK_MODS nor ${VENDOR_SYMVERS} available" >&2
 	exit 1
@@ -251,6 +253,44 @@ build_and_stage mtk_core_ctl "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symve
 	CONFIG_NONLINEAR_FREQ_CTL=y \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_NONLINEAR_FREQ_CTL=1 -DCONFIG_MTK_CORE_CTL_MODULE=1 -DCONFIG_MTK_SCHEDULER_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1 -DCONFIG_MTK_CORE_PAUSE=1 -DCONFIG_MTK_GEARLESS_SUPPORT=1 -DCONFIG_MTK_OPP_CAP_INFO=1 -DCONFIG_MTK_OPP_MIN=1 -DCONFIG_MTK_SCHED_VIP_TASK=1 -DCONFIG_MTK_THERMAL_INTERFACE_MODULE=1"
 
+# 2c. task_turbo.ko (depends on cpufreq_sugov_ext)
+build_and_stage task_turbo "${MTK_SRC}/task_turbo" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_TASK_TURBO=m \
+	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_TASK_TURBO_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1"
+
+# 2d. touch_boost.ko (depends on scheduler, powerhal_cpu_ctrl, mtk_perf_ioctl, mtk_ioctl_touch_boost)
+build_and_stage touch_boost "${MTK_SRC}/touch_boost" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_TOUCH_BOOST=m \
+	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_TOUCH_BOOST_MODULE=1 -DCONFIG_MTK_SCHEDULER_MODULE=1"
+
+# 2e. mtk_cm_mgr.ko (depends on mtk_cm_ipi, mtk_disp_notify)
+build_and_stage mtk_cm_mgr "${MTK_SRC}/cm_mgr" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_CM_MGR=m \
+	CONFIG_MTK_CM_MGR_MT6897=n \
+	CONFIG_MTK_CM_IPI=m \
+	CONFIG_MTK_DVFSRC=m \
+	CONFIG_MTK_DRAMC=m \
+	EXTRA_CFLAGS="-DCONFIG_MTK_CM_MGR_MODULE=1 -DCONFIG_MTK_CM_IPI_MODULE=1 -DCONFIG_MTK_DVFSRC_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1"
+
+# 2f. mtk_cm_mgr_mt6897.ko (depends on mtk_cm_mgr, mtk-dvfsrc, mtk_dramc, mtk_cm_ipi)
+build_and_stage mtk_cm_mgr_mt6897 "${MTK_SRC}/cm_mgr" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_CM_MGR=n \
+	CONFIG_MTK_CM_MGR_MT6897=m \
+	CONFIG_MTK_CM_IPI=m \
+	CONFIG_MTK_DVFSRC=m \
+	CONFIG_MTK_DRAMC=m \
+	EXTRA_CFLAGS="-DCONFIG_MTK_CM_MGR_MT6897_MODULE=1 -DCONFIG_MTK_CM_MGR_MODULE=1 -DCONFIG_MTK_CM_IPI_MODULE=1 -DCONFIG_MTK_DVFSRC_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1"
+
+# 2g. mtk_qos.ko (depends on sspm_v3, mtk_dramc, emi, tinysys-scmi)
+build_and_stage mtk_qos "${MTK_SRC}/qos" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_QOS_FRAMEWORK=m \
+	CONFIG_MTK_TINYSYS_SSPM_V3=y \
+	CONFIG_MTK_TINYSYS_SSPM_V2=n \
+	CONFIG_MTK_TINYSYS_SCMI=m \
+	CONFIG_MTK_DRAMC=m \
+	CONFIG_MTK_EMI=m \
+	EXTRA_CFLAGS="-DCONFIG_MTK_QOS_FRAMEWORK_MODULE=1 -DCONFIG_MTK_TINYSYS_SSPM_V3=1 -DCONFIG_MTK_TINYSYS_SCMI_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1 -DCONFIG_MTK_EMI_MODULE=1"
+
 # 3. ged.ko (depends on gpufreq/gpueb/sspm/system_heap/mediatek-drm/mtk_gpu_qos)
 build_and_stage ged "${MTK_SRC}/ged" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_GPU_SUPPORT=m \
@@ -292,6 +332,13 @@ build_and_stage mtk_fpsgo "${MTK_SRC}/fpsgo_v3" "${SYMVERS_DIR}/cumulative.symve
 	CONFIG_MTK_CM_MGR=m \
 	CONFIG_MTK_DVFSRC=m \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_NONLINEAR_FREQ_CTL=1 -DCONFIG_DEVICE_MODULES_DRM_MEDIATEK_MODULE=1 -DCONFIG_MTK_CM_MGR_MODULE=1 -DCONFIG_MTK_DVFSRC_MODULE=1 -DCONFIG_MTK_CORE_CTL_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1 -DCONFIG_MTK_FPSGO_V3_MODULE=1 -DCONFIG_MTK_GEARLESS_SUPPORT=1 -DCONFIG_MTK_GPU_COMMON_DVFS_SUPPORT=1 -DCONFIG_MTK_GPU_SUPPORT_MODULE=1 -DCONFIG_MTK_OPP_CAP_INFO=1 -DCONFIG_MTK_OPP_MIN=1 -DCONFIG_MTK_SCHEDULER_MODULE=1 -DCONFIG_MTK_SCHED_FAST_LOAD_TRACKING=1 -DCONFIG_MTK_SCHED_GROUP_AWARE=1 -DCONFIG_MTK_SCHED_VIP_TASK=1 -DCONFIG_MTK_THERMAL_INTERFACE_MODULE=1"
+
+# 5b. frs.ko (depends on mtk_fpsgo)
+build_and_stage frs "${MTK_SRC}/frs" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_FRS=m \
+	CONFIG_MTK_FPSGO_V3=m \
+	FPSGO_SRC="${MTK_SRC}/fpsgo_v3" \
+	EXTRA_CFLAGS="-DCONFIG_MTK_FRS_MODULE=1 -DCONFIG_MTK_FPSGO_V3=1 -DCONFIG_MTK_FPSGO_V3_MODULE=1"
 
 # 6. nt36532.ko (hardened Novatek NT36532 touchscreen driver from driver/)
 build_and_stage nt36532 "${SRCTREE}/driver" "${SYMVERS_DIR}/cumulative.symvers" \
