@@ -14,23 +14,26 @@
 
 ## Overview
 
-**Aphelion Kernel** is an ultra-optimized, high-performance, and KMI-compliant Android 14 GKI kernel customized specifically for the **Lenovo Idea Tab Pro (TB373FU)** powered by the MediaTek MT6897 (Dimensity 8300) SoC.
+**Aphelion Kernel** is an ultra-optimized, high-performance, and KMI-compliant Android 14 GKI kernel customized specifically for the **Lenovo XiaoXin Pad Pro 12.7 2025 (TB375FC/TB375FU)** powered by the MediaTek MT6897 (Dimensity 8300) SoC.
 
 The kernel tree is aligned directly with Google's official Android Common Kernel (ACK) **`android14-6.1-lts`**, ensuring absolute compliance with Android's frozen Kernel Module Interface (KMI) and 100% binary ABI compatibility with stock MediaTek hardware drivers.
 
 > [!NOTE]
 >
 > This fork also uses/references features from Evans Mike's [Optimistic GKI Kernel](https://github.com/etnperlong/android_gki_kernel_6.1_optimistic), such as [Re-Kernel](https://github.com/Sakion-Team/Re-Kernel) and other optimizations. Thanks to the community 💖
+>
+> As you can see, I use AI to develop this fork. It may not be stable. If you are concerned, just got for [Xeno761's original project](https://github.com/Xeno761/Aphelion-Kernel). I maintain this fork for personal use.
+
 
 ## Build Information
 
 | Component | Details |
 | --- | --- |
-| Target Device | Lenovo Idea Tab Pro (TB373FU / MT6897 / Dimensity 8300) |
-| Architecture | ARM64 (`aarch64`) |
+| Target Device | Lenovo XiaoXin Pad Pro 12.7 2025 (TB373FC[U] / MT6897 / Dimensity 8300) |
+| Architecture | ARMv9 ARM64 (`aarch64`) |
 | Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.195 LTS) |
 | Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, LTO+Polly+PGO+BOLT+O3) |
-| Status | Build-verified with Neutron Clang 06092026; on-device validation pending |
+| Status | Verified on-device (TB375FC); Build-verified with Neutron Clang `06092026` |
 | Active Display Mode | 1840 x 2944 @ 144.0 Hz |
 | Shipped Asset | `boot.img` only (67,108,864 bytes, AVB signed) |
 
@@ -100,7 +103,7 @@ For comprehensive architectural details, see [Documentation/features.md](Documen
 ## Installation
 
 > [!WARNING]
-> Use this image ONLY with the matching TB373FU firmware and vendor-module setup. The bootloader must already be unlocked. Always keep a tested backup of your stock `boot.img` before flashing.
+> Use this image ONLY with the matching TB373FC/TB375FU firmware and vendor-module setup. The bootloader must already be unlocked. Always keep a tested backup of your stock `boot.img` before flashing.
 
 ### 1. Enter Fastbootd
 
