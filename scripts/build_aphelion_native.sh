@@ -223,7 +223,7 @@ build_and_stage cpufreq_sugov_ext "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.
 build_and_stage cpuqos_v3 "${MTK_SRC}/cpuqos_v3" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_CPUQOS_V3=m \
 	SCHED_SRC="${MTK_SRC}/sched" \
-	EXTRA_CFLAGS="-DCONFIG_MTK_CPUQOS_V3_MODULE=1"
+	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_CPUQOS_V3_MODULE=1"
 
 # 2. scheduler.ko (depends on cpufreq_sugov_ext, cpuqos_v3)
 build_and_stage scheduler "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symvers" \
@@ -295,13 +295,13 @@ build_and_stage mtk_qos "${MTK_SRC}/qos" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_TINYSYS_SCMI=m \
 	CONFIG_MTK_DRAMC=m \
 	CONFIG_MTK_EMI=m \
-	EXTRA_CFLAGS="-DCONFIG_MTK_QOS_FRAMEWORK_MODULE=1 -DCONFIG_MTK_TINYSYS_SSPM_V3=1 -DCONFIG_MTK_TINYSYS_SCMI_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1 -DCONFIG_MTK_EMI_MODULE=1"
+	EXTRA_CFLAGS="-DCONFIG_MTK_QOS_FRAMEWORK_MODULE=1 -DCONFIG_MTK_QOS_MT6893=1 -DCONFIG_MTK_TINYSYS_SSPM_V3=1 -DCONFIG_MTK_TINYSYS_SCMI_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1 -DCONFIG_MTK_EMI_MODULE=1"
 
 # 2h. mtk_gpu_qos.ko (depends on mtk_gpu_hal, mtk_gpufreq_wrapper, mtk_qos)
 build_and_stage mtk_gpu_qos "${MTK_SRC}/gpu_qos" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_GPU_QOS=m \
 	QOS_SRC="${MTK_SRC}/qos" \
-	EXTRA_CFLAGS="-DCONFIG_MTK_GPU_QOS_MODULE=1"
+	EXTRA_CFLAGS="-DCONFIG_MTK_GPU_QOS_MODULE=1 -DCONFIG_MTK_QOS_MT6893=1"
 
 # 3. ged.ko (depends on gpufreq/gpueb/sspm/system_heap/mediatek-drm/mtk_gpu_qos)
 build_and_stage ged "${MTK_SRC}/ged" "${SYMVERS_DIR}/cumulative.symvers" \
