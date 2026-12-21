@@ -22,8 +22,6 @@ on:
         default: "5"
         type: string
   push:
-    branches:
-      - aphelion-public
     tags:
       - "v*"
   pull_request:

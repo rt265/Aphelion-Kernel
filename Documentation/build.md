@@ -242,16 +242,17 @@ Workflow: `.github/workflows/build.yml`.
 Triggers:
 
 - `workflow_dispatch` — manual build with the inputs below.
-- `push` to `aphelion-public` — full `flashable` build and `debug-config` gate.
-- `push` of tags matching `v*` — same build/gate plus GitHub Release
-  publication after both succeed.
+- `push` of tags matching `v*` — full `flashable` build and `debug-config`
+  gate, plus GitHub Release publication after both succeed.
 - `pull_request` targeting `aphelion-public` — full `flashable` build and
   `debug-config` gate.
+- Branch pushes to `aphelion-public` (without a `v*` tag) do **not** trigger
+  CI automatically.
 
-Push and pull-request runs ignore the manual-only inputs: `mode` defaults to
-`flashable` and `ccache_max_gib` defaults to `5`. Checkout uses `inputs.ref`
-when supplied, otherwise the pull-request head SHA, otherwise the pushed/selected
-commit SHA. Top-level repository permissions remain read-only
+Tag-push and pull-request runs ignore the manual-only inputs: `mode` defaults
+to `flashable` and `ccache_max_gib` defaults to `5`. Checkout uses `inputs.ref`
+when supplied, otherwise the pull-request head SHA, otherwise the pushed tag
+commit or selected commit SHA. Top-level repository permissions remain read-only
 (`contents: read`); only the tag-triggered `release` job receives
 `contents: write` and `actions: read`. No repository secrets or private keys
 are used; the `release` job uses the workflow's automatic `GITHUB_TOKEN`.
