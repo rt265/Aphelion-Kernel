@@ -46,7 +46,7 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,cpuqos_v3,scheduler,mtk_core_ctl,task_turbo,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
+TARGETS="cpufreq_sugov_ext,scheduler,mtk_core_ctl,task_turbo,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
 
 # Prefer explicit LLVM_BIN or system llvm-17 if clang is not already in PATH
 if [[ -z "${LLVM_BIN:-}" ]] && ! command -v clang >/dev/null 2>&1 && [[ -x /usr/lib/llvm-17/bin/clang ]]; then
@@ -142,6 +142,11 @@ build_and_stage() {
 	local mdir="$2"
 	local symvers="$3"
 	shift 3
+
+	case ",${TARGETS}," in
+		*",${modname},"*) ;;
+		*) echo "  -> Skipping ${modname} (not in TARGETS)"; return 0 ;;
+	esac
 
 	echo "  -> Building ${modname} from ${mdir}..."
 	local bdir="${OUT}/modbuild/${modname}"
