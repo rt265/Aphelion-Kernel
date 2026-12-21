@@ -85,8 +85,10 @@ enum gpu_fastdvfs_share_info {
 	MAX_FASTDVFS_SHARE_INFO,
 };
 
+#ifndef FASTDVFS_POWERMODEL_SYSRAM_BASE
 /* 6989 0x117800~0x117C00 */
 #define FASTDVFS_POWERMODEL_SYSRAM_BASE 0x117800U
+#endif
 
 #define SYSRAM_GPU_CURR_FREQ                         \
 (                                                    \
