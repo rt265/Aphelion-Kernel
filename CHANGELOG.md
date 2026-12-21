@@ -1,6 +1,18 @@
 # Aphelion Kernel Changelog
 
-All notable changes, architectural improvements, and release notes for the **Aphelion Kernel** (Lenovo Idea Tab Pro | TB373FU | MediaTek MT6897 / Dimensity 8300) are documented in this file.
+All notable changes, architectural improvements, and release notes for the **Aphelion Kernel** (Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 | TB373FU / TB375FC | MediaTek MT6897 / Dimensity 8300) are documented in this file.
+
+---
+
+## [v1.9.0-nightly] - 2026-12-21 — Unreleased (Linux 6.1.195)
+
+- **Kernel baseline:** updated to Google ACK `android14-6.1-lts` Linux **6.1.195**.
+- **Toolchain:** migrated from AOSP Clang 17 to pinned **Neutron Clang 06092026** (LLVM 24.0.0git) across CI, scripts, and documentation; CI verifies the toolchain archive SHA-256 and compiler version and caches toolchain/ccache/ThinLTO separately.
+- **ARM64 tuning:** target ARMv9-A and tune for Cortex-A715, plus `clear_page()` alignment and copy prefetch tweaks.
+- **MT6897 native module stack:** self-contained 3-pass build embeds 6 source-built modules (`cpufreq_sugov_ext`, `scheduler`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `nt36532`) into the boot `Image` with stock fallback and per-module ABI audits; scheduler/GED/FPSGO/Mali/nt36532 bug fixes and 144 Hz tuning.
+- **Root & security:** BakaSU/SUSFS v2.4.0, NoMount v2.4.0, and Baseband Guard vendored in-tree with hardening fixes.
+- **Performance & storage:** Re:Kernel v11.7, bounded adaptive kernel profiles (`aphelion_profile`), selectable ADIOS I/O scheduler, XANMOD block/RCU/dcache tweaks, LZ4 v1.11.1 with accelerated ARM64 NEON decode, and ZRAM/F2FS/TCP fixes.
+- **CI & packaging:** 3-pass build with ccache/ThinLTO caching, AnyKernel3 ZIP packaging, lint job, and documentation aligned with the current workflow.
 
 ---
 

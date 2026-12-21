@@ -36,7 +36,7 @@ Usage: build_anykernel_zip.sh --image PATH --output PATH [options]
 Options:
   --image PATH             ARM64 kernel Image to package (required)
   --output PATH            Output AnyKernel3 ZIP path (required)
-  --expected-release STR   Expected UTS_RELEASE, e.g. 6.1.183-aphelion-v1.8.0+
+  --expected-release STR   Expected UTS_RELEASE, e.g. 6.1.195-aphelion-v1.9.0-nightly+
   --expected-vermagic STR  Expected full vermagic string (default: first line
                            of android/kmi_baseline_v1.8.0.vermagic)
   --source-commit SHA      Source commit recorded in package metadata

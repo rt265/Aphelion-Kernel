@@ -3,9 +3,9 @@
 ## 1. Prerequisites & Environment
 
 - **Host OS:** Windows with WSL 2 (Ubuntu 22.04+) or Linux x86-64.
-- **Filesystem Rule:** All kernel sources and compilation output directories MUST reside strictly on native WSL ext4 (`/root/Aphelion-Kernel` and `/root/Aphelion-Kernel-out`). Never compile across `/mnt/c/`.
-- **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git, built from LLVM main with LTO/Polly/PGO/BOLT/O3), installed at `~/toolchains/neutron-clang` (`/root/toolchains/neutron-clang` in WSL). Do not substitute another compiler for release builds.
-- **Kernel baseline:** Linux `6.1.183`, arm64 GKI/ACK tree with `KernelSU` and `Baseband-guard` submodules pinned by `.gitmodules`.
+- **Filesystem Rule:** All kernel sources and compilation output directories MUST reside on native ext4 (for example `$HOME/Aphelion-Kernel` and `$HOME/Aphelion-Kernel-out`). Never compile across `/mnt/c/`.
+- **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git, built from LLVM main with LTO/Polly/PGO/BOLT/O3), installed at `~/toolchains/neutron-clang`. Do not substitute another compiler for release builds.
+- **Kernel baseline:** Linux `6.1.195`, arm64 GKI/ACK (`android14-6.1-lts`) tree. `KernelSU` (BakaSU) is the only git submodule pinned in `.gitmodules`; `Baseband-guard` is vendored in-tree.
 
 Install the pinned Neutron Clang toolchain (archive SHA-256 `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`):
 
@@ -22,120 +22,170 @@ rm -f "$archive"
 
 ## 2. Deterministic Build Identity and Vermagic
 
-The known-good Aphelion release and vermagic are:
+The current Aphelion release identity is:
 
 ```text
-UTS_RELEASE = 6.1.183-aphelion-v1.8.0+
-vermagic    = 6.1.183-aphelion-v1.8.0+ SMP preempt mod_unload modversions aarch64
+UTS_RELEASE = 6.1.195-aphelion-v1.9.0-nightly+
+vermagic    = 6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64
 ```
 
 `CONFIG_LOCALVERSION` in `arch/arm64/configs/aphelion_defconfig` is
-`"-aphelion-v1.8.0"` and `CONFIG_LOCALVERSION_AUTO` is not set. The extra
-`+` comes from `scripts/setlocalversion` because the repository is not at a
-clean annotated/signed tag. To make the suffix deterministic regardless of
-whether `v1.8.0` is a lightweight tag or new commits were added, always build
-with:
+`"-aphelion-v1.9.0-nightly"` and `CONFIG_LOCALVERSION_AUTO` is not set.
+`scripts/setlocalversion` appends `CONFIG_LOCALVERSION` followed by the
+`LOCALVERSION` make variable. Always build with:
 
 ```bash
 export LOCALVERSION=+
 ```
 
-Leaving `LOCALVERSION` unset is not sufficient for reproducible CI, and
-setting `LOCALVERSION` to an empty string removes `+` and causes vermagic/CRC
-drift against the known-good baseline. The build must also use a non-empty,
-deterministic timestamp; an empty `KBUILD_BUILD_TIMESTAMP` makes
-`init/Makefile` fall back to the current clock time. CI and
-`scripts/build_and_release.sh` use the checked-out commit committer time:
+Setting `LOCALVERSION=+` produces the trailing `+` and suppresses the git
+`scm_version` suffix that `scripts/setlocalversion` would otherwise derive
+from tags/commits. Leaving `LOCALVERSION` unset is not deterministic, and
+setting it to an empty string removes the `+` and causes vermagic/CRC drift
+against the known-good baseline.
+
+The build must also use a non-empty, deterministic timestamp; an empty
+`KBUILD_BUILD_TIMESTAMP` makes `init/Makefile` fall back to the current clock
+time. CI and `scripts/build_and_release.sh` derive it from the checked-out
+commit committer time:
 
 ```bash
 commit_epoch="$(git log -1 --format=%ct)"
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@${commit_epoch}" '+%a %b %d %H:%M:%S UTC %Y')"
-export KBUILD_BUILD_USER=builder
-export KBUILD_BUILD_HOST=wsl
 ```
 
+CI builds with `KBUILD_BUILD_USER=xenoop`, `KBUILD_BUILD_HOST=aphelion` and
+`TZ=UTC`; `scripts/build_and_release.sh` uses `builder`/`wsl`. Both values
+appear in the kernel version banner, so match them if you need byte-identical
+output.
+
 Do not enable unsafe ccache sloppiness settings such as `file_macro`,
-`time_macros`, `include_file_mtime` or `include_file_ctime`; CI explicitly
-resets sloppiness to empty and keeps only safe compression settings.
+`time_macros`, `include_file_mtime` or `include_file_ctime`; CI and
+`scripts/build_and_release.sh` both reset sloppiness to empty and keep only
+compression enabled.
 
 ## 3. Compilation Commands
 
-Run the local automated build and release synchronization script (requires the
-local WSL toolchain, vendor symbol trees and stock boot template):
-
-```bash
-# In WSL:
-./scripts/build_and_release.sh
-```
-
-Or manually:
+The primary build is the 3-pass native module workflow
+(`scripts/build_aphelion_native.sh`), which produces an `Image` with all 6
+source-built MT6897 modules embedded (boot.img-only, no vendor_boot/vendor_dlkm
+edits):
 
 ```bash
 export ARCH=arm64
 export SUBARCH=arm64
 export LOCALVERSION=+
-export PATH="/root/toolchains/neutron-clang/bin:$PATH"
+export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 commit_epoch="$(git log -1 --format=%ct)"
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@${commit_epoch}" '+%a %b %d %H:%M:%S UTC %Y')"
-export KBUILD_BUILD_USER='builder'
-export KBUILD_BUILD_HOST='wsl'
+export KBUILD_BUILD_USER=builder
+export KBUILD_BUILD_HOST=wsl
+OUT=out scripts/build_aphelion_native.sh --target Image
+```
 
-cd /root/Aphelion-Kernel
-make ARCH=arm64 LLVM=1 O=/root/Aphelion-Kernel-out aphelion_defconfig
-make ARCH=arm64 LLVM=1 O=/root/Aphelion-Kernel-out olddefconfig
-make -j"$(nproc)" ARCH=arm64 LLVM=1 O=/root/Aphelion-Kernel-out CC="ccache clang" Image modules
+The three passes are:
+
+1. **Pass 1:** Configure and build base `vmlinux.o` + `Module.symvers` with
+   `CONFIG_APHELION_NATIVE_MODS=y` and an empty embedded-module directory.
+2. **Pass 2:** Build the 6 replacement modules out-of-tree against Pass 1 —
+   `cpufreq_sugov_ext`, `scheduler`, `ged`, `mali_kbase_mt6897_r44`,
+   `mtk_fpsgo`, `nt36532` — then audit each module against the stock Lenovo
+   6.1.138 ABI manifest (`drivers/misc/aphelion_mtk/stock_mt6897_abi.json`)
+   via `scripts/audit_native_mod.py`, strip debug info, sign with the kernel
+   build key when present, and compress with `zstd -19`.
+3. **Pass 3:** Re-link `vmlinux` + the requested target (`Image`) with
+   `CONFIG_APHELION_NATIVE_MODS_DIR` pointing at the staged `.ko.zst` files.
+   The script fails if the resulting `Image` exceeds 65,011,712 bytes (safe
+   threshold for the 64 MiB boot partition).
+
+Optional environment variables: `OUT`, `JOBS`, `DEFCONFIG`, `STOCK_MODS`
+(directory of stock `.ko` files for local ABI audits instead of the manifest),
+`VENDOR_SYMVERS`, `ABI_MANIFEST`, `THINLTO_CACHE_DIR`, `CC`, `LLVM_BIN`.
+
+`scripts/build_and_release.sh` is a local release helper for the author's WSL
+setup. It invokes plain `make ... Image` (not the 3-pass script), runs
+`scripts/audit_vendor_symbols.py` against local stock vendor module trees,
+repacks a stock `boot.img` template with `magiskboot`/`avbtool`
+(`SHA256_RSA2048`, 64 MiB partition), verifies it with `avbtool verify_image`,
+and copies `boot.img`/`Image`/config into the Windows `released/` directory
+(wiping previous non-zip files there). Its paths (`/root/Aphelion-Kernel`,
+`/root/inspect_modules`, `/mnt/c/Users/Namit/...`) are hardcoded and must be
+adjusted before use on another machine.
+
+To build only the standalone kernel `Image` (no embedded MT6897 modules):
+
+```bash
+make ARCH=arm64 LLVM=1 O=out aphelion_defconfig
+make ARCH=arm64 LLVM=1 O=out olddefconfig
+make -j"$(nproc)" ARCH=arm64 LLVM=1 O=out Image
 ```
 
 `aphelion_defconfig` is the build source of truth. `aphelion_release.config` is
-preserved and validated separately; it is not applied by the existing scripts.
-Required config invariants include `CONFIG_MODULES=y`, `CONFIG_MODVERSIONS=y`,
-`CONFIG_MODULE_SIG_SHA1=y`, `CONFIG_MODULE_SIG_HASH="sha1"`,
-`CONFIG_RANDSTRUCT_NONE=y`, `CONFIG_LOCALVERSION="-aphelion-v1.8.0"` and
-`CONFIG_LOCALVERSION_AUTO` unset; `CONFIG_ZERO_CALL_USED_REGS`,
-`CONFIG_SLUB_DEBUG`, `CONFIG_WQ_WATCHDOG` and `CONFIG_PM_DEBUG` must remain
-disabled. CI fails explicitly if any invariant is missing or violated.
+preserved in-tree but is not applied or validated by any script or CI job. CI
+explicitly verifies these six config invariants after `olddefconfig`:
+`CONFIG_MODULES=y`, `CONFIG_MODVERSIONS=y`, `CONFIG_APHELION_NATIVE_MODS=y`,
+`CONFIG_SMP=y`, `CONFIG_PREEMPT_BUILD=y` and `CONFIG_MODULE_UNLOAD=y`. The
+current defconfig additionally selects `CONFIG_MODULE_SIG_SHA1=y` /
+`CONFIG_MODULE_SIG_HASH="sha1"`, `CONFIG_RANDSTRUCT_NONE=y`,
+`CONFIG_LOCALVERSION="-aphelion-v1.9.0-nightly"` with
+`CONFIG_LOCALVERSION_AUTO` unset, and keeps `CONFIG_ZERO_CALL_USED_REGS`,
+`CONFIG_SLUB_DEBUG`, `CONFIG_WQ_WATCHDOG` and `CONFIG_PM_DEBUG` disabled.
 
 ## 4. Incremental Acceleration
 
-- **Kbuild `.o` Preservation:** Intermediate `.o` and `.cmd` object files are preserved in `/root/Aphelion-Kernel-out`. Incremental builds are much faster.
-- **ccache:** Local releases use `~/.ccache` (40 GB default) with compression and no sloppiness flags. GitHub Actions defaults to a 5 GB ccache cap (configurable `1`-`8` GiB) to stay within the 10 GB total repository cache limit alongside the pinned toolchain cache.
+- **Kbuild `.o` Preservation:** Intermediate `.o` and `.cmd` object files are preserved in `out/` (or `$OUT`). Incremental builds are much faster.
+- **ccache:** Local releases use `~/.ccache` (40 GB default) with compression and no sloppiness flags. GitHub Actions defaults to a 5 GB ccache cap (configurable `1`–`8` GiB) to stay within the 10 GB total repository cache limit alongside the pinned toolchain and ThinLTO caches.
 
 ## 5. KMI, CRC and Vermagic Validation
 
-The workflow validates build artifacts before uploading anything using
-`scripts/validate_kmi.py` and pinned read-only baselines:
+The 3-pass build script audits each of the 6 embedded modules during Pass 2
+with `scripts/audit_native_mod.py` (kCFI, consumed exports and import
+namespace checks against the stock ABI manifest or local stock `.ko` files).
 
-- `android/kmi_baseline_v1.8.0.symvers` — known-good `vmlinux.symvers`
+`scripts/validate_kmi.py` is a standalone, read-only validation tool for
+checking a full build's KMI metadata. **The GitHub Actions workflow does not
+currently invoke it**, so run it manually against `out/` before packaging or
+releasing. Pinned read-only baselines in `android/`:
+
+- `android/kmi_baseline_v1.8.0.symvers` — v1.8.0 `vmlinux.symvers` baseline
   (15,376 symbols; SHA-256
   `3ca632631862e090ab7f1507775a81cc44ab7f4ead2c8da90d9a1587cfa24e97`).
-- `android/kmi_baseline_v1.8.0.vermagic` — known-good vermagic line
-  (SHA-256 `3052a2df35b30a3a1d54eebdfd0e2683fa1ba83ce3a2dbcda6910aafc978ea78`).
+- `android/kmi_baseline_v1.8.0.vermagic` — v1.8.0 vermagic line
+  (`6.1.183-aphelion-v1.8.0+ ...`; SHA-256
+  `3052a2df35b30a3a1d54eebdfd0e2683fa1ba83ce3a2dbcda6910aafc978ea78`).
 - `android/abi_gki_aarch64` and `android/abi_gki_aarch64_mtk` — KMI symbol lists.
 - `android/abi_gki_aarch64.stg` — ABI STG used for symbol presence reporting.
 
-Validation enforces all of the following and fails the build on any error:
+> [!NOTE]
+> Both baseline files still describe the `6.1.183-aphelion-v1.8.0+` release
+> and have not been regenerated for the current
+> `6.1.195-aphelion-v1.9.0-nightly+` kernel. Do not treat them as a passing
+> gate for the current tree until regenerated.
+
+When invoked with `--baseline`, `--vmlinux-symvers`, `--config`, `--kmi` and
+related options, `scripts/validate_kmi.py` enforces:
 
 1. Every baseline exported symbol and CRC matches the new `vmlinux.symvers`
-   (including `module_layout`; known-good CRC `0x3747ecf0`).
-2. All KMI symbols are present in the build's exports. For `image` mode only,
-   symbols absent from the baseline and provided by in-tree modules
-   (`arc4_crypt`, `arc4_setkey`, `hci_cmd_sync_status`) may be deferred; in
-   `device_ready`/`release` mode `Module.symvers` and every built `.ko` are
-   validated.
-3. Computed vermagic from `.config` + `utsrelease` matches the baseline, the
-   `Image` banner/UTS_RELEASE matches, and every built `.ko` has the exact
-   expected `vermagic=` in `.modinfo` plus `__versions` with
+   (including `module_layout`).
+2. All KMI symbols are present in the build's exports. With
+   `--allow-deferred-module-symbols` (image-only builds), symbols absent from
+   the vmlinux baseline and provided by in-tree modules (`arc4_crypt`,
+   `arc4_setkey`, `hci_cmd_sync_status`) may be deferred; otherwise pass
+   `--module-symvers` and, where applicable, `--modules-dir` to validate every
+   built `.ko` for expected `vermagic=` in `.modinfo` and `__versions` with
    `CONFIG_MODVERSIONS=y`.
+3. Computed vermagic from `.config` + `utsrelease`/`--expected-release` matches
+   the baseline, and the `Image` banner/UTS_RELEASE strings match.
 4. All KMI symbols exist in the STG. STG CRC equality is reported for
-   diagnostics but not enforced because the known-good Aphelion baseline itself
-   differs from the AOSP STG CRCs (1,121/3,592 KMI CRCs match); baseline CRC
-   equality is the authoritative compatibility gate.
+   diagnostics (`--stg-crc-mode report`) but not enforced because the
+   known-good Aphelion baseline itself differs from the AOSP STG CRCs;
+   baseline CRC equality is the authoritative compatibility gate.
 
 `kernel/module/version.c` has permissive hooks (`check_version`,
 `check_modstruct_version`, `same_magic`; empty `module_layout`). They mask CRC
-and vermagic drift at module load time, so build-time validation above is
-mandatory and these hooks must not be weakened or used as an alternative to
-preserving `ANDROID_KABI_USE`/genksyms compatibility.
+and vermagic drift at module load time, so build-time validation is mandatory
+and these hooks must not be weakened or used as an alternative to preserving
+`ANDROID_KABI_USE`/genksyms compatibility.
 
 ## 6. GitHub Actions Remote Build
 
@@ -148,61 +198,76 @@ visible.
 
 - `ref` — branch, tag or commit to build (blank = selected workflow branch).
 - `mode` — one of:
-  - `targeted` — configure + compile only listed `.o` targets (default:
-    `net/wireless/nl80211.o drivers/net/ppp/ppp_generic.o`).
-  - `image` — configure + build `Image` and validate its KMI/CRC/vermagic.
-  - `device_ready` — single `make ... Image modules` build, strict KMI/CRC/
-    vermagic validation including all `.ko`, plus kernel-only AnyKernel3 ZIP.
-  - `release` — same as `device_ready` plus clean tracked-tree check and
-    release manifest.
-- `targets` — space-separated safe `.o` paths for `targeted` mode.
-- `ccache_max_gib` — integer `1`-`8`, default `5`.
+  - `flashable` (default) — 3-pass build with embedded modules plus kernel-only AnyKernel3 ZIP.
+  - `image_only` — 3-pass build only; raw `Image` artifact without the AnyKernel3 ZIP.
+- `ccache_max_gib` — integer `1`–`8`, default `5`.
 
 ### Jobs and verification
 
-- **lint job:** installs `shellcheck` and pinned `actionlint v1.7.7`
-  (archive SHA-256
+- **lint job** (`ubuntu-24.04`): installs `shellcheck` and pinned `actionlint
+  v1.7.7` (archive SHA-256
   `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757`), runs
   `actionlint -shellcheck=shellcheck .github/workflows/build.yml`, shellchecks
-  `scripts/build_anykernel_zip.sh` and `scripts/build_and_release.sh`, and
-  byte-compiles `scripts/validate_kmi.py`.
-- **build job:** checks out source, records exact commit/submodules, frees disk
-  space, requires >=12 GiB free, installs build dependencies, restores the
-  pinned Neutron Clang `06092026` toolchain cache (or downloads the pinned
-  release archive and verifies SHA-256
-  `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`), verifies
-  the key tools (`clang`, `clang++`, `ld.lld`, `lld`, `llvm-ar`, `llvm-nm`,
-  `llvm-objcopy`, `llvm-objdump`, `llvm-readobj`, `llvm-readelf`,
-  `llvm-strip`) and that `clang --version` reports LLVM 24.0.0git, then saves
-  toolchain and ccache with separate `actions/cache/restore` and
-  `actions/cache/save` steps. ccache is saved even after failed compiles.
-- Action pins: `actions/checkout@11d5960a326750d5838078e36cf38b85af677262`
-  (v4.4.0), `actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830`
-  and `actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830` (v4.3.0),
-  `actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02`
-  (v4.6.2).
+  `scripts/build_anykernel_zip.sh`, `scripts/build_aphelion_native.sh` and
+  `scripts/gen_aphelion_native_mods.sh`, and byte-compiles
+  `scripts/audit_native_mod.py` and `scripts/extract_vendor_symvers.py`.
+- **build job** (`ubuntu-24.04`, `needs: lint`, 240 min timeout):
+  - Checks out source with `fetch-depth: 0` and `submodules: recursive`.
+  - Validates `mode` and `ccache_max_gib`, computes commit committer time into
+    `SOURCE_DATE_EPOCH` and `KBUILD_BUILD_TIMESTAMP`, and records build
+    metadata in `ci-out/logs/build-info.txt`.
+  - Removes `/usr/share/dotnet`, `/opt/ghc` and CodeQL from the runner only
+    when free disk space on `/` is below 25 GB.
+  - Installs build dependencies (`bc bison flex libssl-dev libelf-dev
+    libncurses-dev cpio kmod rsync python3 pahole ccache build-essential
+    ca-certificates curl patch zip unzip xz-utils zstd tar gzip`).
+  - Restores or downloads the pinned Neutron Clang `06092026` toolchain
+    (verifying SHA-256
+    `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`),
+    verifies the key tools (`clang`, `clang++`, `ld.lld`, `lld`, `llvm-ar`,
+    `llvm-nm`, `llvm-objcopy`, `llvm-objdump`, `llvm-readobj`, `llvm-readelf`,
+    `llvm-strip`) and that `clang --version` reports
+    `Neutron clang version 24.0.0git`, then saves the toolchain cache.
+  - Restores ccache and ThinLTO caches keyed by runner OS/arch, toolchain tag
+    and `aphelion_defconfig` hash; configures ccache cap/compression with empty
+    sloppiness; computes `BUILD_JOBS` from CPU count and available memory; adds
+    a 4 GB swapfile when RAM is under 12 GB and no swap exists.
+  - Configures `aphelion_defconfig` + `olddefconfig` + `syncconfig`, asserts
+    the six required config options listed in Section 3, and derives
+    `EXPECTED_RELEASE` via `make kernelrelease` and `EXPECTED_VERMAGIC` as
+    `${EXPECTED_RELEASE} SMP preempt mod_unload modversions aarch64`.
+  - Runs `scripts/build_aphelion_native.sh --target Image` with
+    `CC="ccache clang"`, `THINLTO_CACHE_DIR` and `JOBS`/`PAHOLE_JOBS`.
+  - `package_ak3` step (only when `mode == flashable`): packages
+    `ci-out/artifacts/anykernel3/Aphelion-Kernel-<rel_tag>-<commit12>-MT6897.zip`
+    where `<rel_tag>` is derived from `EXPECTED_RELEASE` (for example
+    `6.1.195-aphelion-v1.9.0-nightly+` → `v1.9.0-nightly`), verifies its
+    `.sha256` sidecar.
+  - Stages `Image`, `.config` (as `kernel.config`) and `build-info.txt` in
+    `ci-out/artifacts/kernel/` with a `SHA256SUMS` file.
+  - Always writes the job summary and uploads logs; saves ccache and ThinLTO
+    cache after success or failure once ccache prep succeeded.
+  - Action references are tag-pinned, not commit-pinned:
+    `actions/checkout@v7`, `actions/cache/restore@v6`, `actions/cache/save@v6`,
+    `actions/upload-artifact@v7`.
 
 ### Artifacts and checksums
 
-Successful kernel artifacts are uploaded separately from always-available
-failed-build diagnostics; every distributed directory has a `SHA256SUMS`
-verified with `sha256sum -c` (checksum failures fail the job):
+Artifacts are retained for 14 days:
 
-- `aphelion-build-logs` (always, diagnostics): configure/build/toolchain logs,
-  `build-info.txt`, KMI validation output, runner/disk/ccache reports,
-  configured config snapshots.
-- `aphelion-kernel` (successful `image`/`device_ready`/`release`): `Image`,
-  `System.map`, `vmlinux.symvers`, `Module.symvers` when built, configs,
-  validation/build reports, release manifest, `SHA256SUMS`.
-- `aphelion-modules` (`device_ready`/`release`): deterministic
-  `modules.tar.gz` of built `.ko` files, `SHA256SUMS`.
-- `aphelion-anykernel3` (`device_ready`/`release`): deterministic kernel-only
-  AnyKernel3 ZIP, `.sha256` sidecar, `package-info.txt`, `SHA256SUMS`.
+- `aphelion-build-logs` (always, `if-no-files-found: warn`): `configure.log`,
+  `build.log`, `dependencies.log`, `build-info.txt`, `ccache-stats.txt`, and
+  `anykernel3-package.txt` when packaged.
+- `aphelion-kernel` (on success; both modes): `Image`, `kernel.config`,
+  `build-info.txt`, `SHA256SUMS` (verified at staging time).
+- `aphelion-anykernel3` (on success and `mode == flashable`): the AnyKernel3 ZIP
+  and its `.sha256` sidecar (no directory-level `SHA256SUMS`).
 
-No DTB/DTBO artifact is produced: no MT6897 board DTS exists in
-`arch/arm64/boot/dts`; the device uses stock DTBO/vendor_boot. Private boot
-templates, signing keys, AI/research files, prompts, logs and credentials are
-never packaged or published.
+CI does not produce a `boot.img`; the 64 MiB AVB-signed `boot.img` is produced
+locally by `scripts/build_and_release.sh`. No DTB/DTBO artifact is produced: no
+MT6897 board DTS exists in `arch/arm64/boot/dts`; the device uses stock
+DTBO/vendor_boot. Private boot templates, signing keys, AI/research files,
+prompts, logs and credentials are never packaged or published.
 
 ## 7. Kernel-only AnyKernel3 Recovery ZIP
 
@@ -234,9 +299,15 @@ verifies it:
 scripts/build_anykernel_zip.sh \
   --image out/arch/arm64/boot/Image \
   --output dist/aphelion-kernel.zip \
-  --expected-release 6.1.183-aphelion-v1.8.0+ \
+  --expected-release 6.1.195-aphelion-v1.9.0-nightly+ \
+  --expected-vermagic "6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64" \
   --anykernel3-archive /path/to/AnyKernel3-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1.tar.gz
 ```
+
+If `--expected-vermagic` is omitted, the script falls back to
+`android/kmi_baseline_v1.8.0.vermagic` (which still describes v1.8.0 /
+6.1.183) and will reject the current release until that baseline is
+regenerated. Always pass the explicit current release/vermagic as CI does.
 
 Compilation or packaging success is not boot, vendor-module-load or
 performance validation. Always keep a verified stock `boot` backup and follow

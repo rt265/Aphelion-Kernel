@@ -2,19 +2,19 @@
 
 # Aphelion Kernel
 
-### Lenovo Idea Tab Pro | TB373FU | MT6897 (Dimensity 8300)
+### Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 | TB373FU / TB375FC | MT6897 (Dimensity 8300)
 
-[![Release](https://img.shields.io/github/v/release/Xeno761/Aphelion-Kernel?style=flat-square)](https://github.com/Xeno761/Aphelion-Kernel/releases/latest)
-[![Source](https://img.shields.io/badge/Source-aphelion--public-blue?style=flat-square)](https://github.com/Xeno761/Aphelion-Kernel/tree/aphelion-public)
+[![Release](https://img.shields.io/github/v/release/rt265/Aphelion-Kernel?style=flat-square)](https://github.com/rt265/Aphelion-Kernel/releases/latest)
+[![Source](https://img.shields.io/badge/Source-aphelion--public-blue?style=flat-square)](https://github.com/rt265/Aphelion-Kernel/tree/aphelion-public)
 [![License](https://img.shields.io/badge/License-GPL--2.0-green?style=flat-square)](COPYING)
 
-[Download](https://github.com/Xeno761/Aphelion-Kernel/releases/latest) | [Installation](#installation) | [Documentation](Documentation/) | [Changelog](CHANGELOG.md)
+[Download](https://github.com/rt265/Aphelion-Kernel/releases/latest) | [Installation](#installation) | [Documentation](Documentation/) | [Changelog](CHANGELOG.md)
 
 </div>
 
 ## Overview
 
-**Aphelion Kernel** is an ultra-optimized, high-performance, and KMI-compliant Android 14 GKI kernel customized specifically for the **Lenovo XiaoXin Pad Pro 12.7 2025 (TB375FC/TB375FU)** powered by the MediaTek MT6897 (Dimensity 8300) SoC.
+**Aphelion Kernel** is an ultra-optimized, high-performance, and KMI-compliant Android 14 GKI kernel customized specifically for the **Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 (TB373FU / TB375FC)** powered by the MediaTek MT6897 (Dimensity 8300) SoC.
 
 The kernel tree is aligned directly with Google's official Android Common Kernel (ACK) **`android14-6.1-lts`**, ensuring absolute compliance with Android's frozen Kernel Module Interface (KMI) and 100% binary ABI compatibility with stock MediaTek hardware drivers.
 
@@ -29,13 +29,13 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 
 | Component | Details |
 | --- | --- |
-| Target Device | Lenovo XiaoXin Pad Pro 12.7 2025 (TB373FC[U] / MT6897 / Dimensity 8300) |
+| Target Device | Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 (TB373FU / TB375FC / MT6897 / Dimensity 8300) |
 | Architecture | ARMv9 ARM64 (`aarch64`) |
 | Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.195 LTS) |
 | Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, LTO+Polly+PGO+BOLT+O3) |
 | Status | Verified on-device (TB375FC); Build-verified with Neutron Clang `06092026` |
 | Active Display Mode | 1840 x 2944 @ 144.0 Hz |
-| Shipped Asset | `boot.img` only (67,108,864 bytes, AVB signed) |
+| Build Outputs | CI: AnyKernel3 ZIP (`flashable`) and raw `Image` + config (`flashable`/`image_only`); local `scripts/build_and_release.sh`: 64 MiB AVB-signed `boot.img` (67,108,864 bytes) |
 
 > [!NOTE]
 > The source strictly preserves KMI boundary compatibility: core exported struct sizes in `include/linux/` remain unaltered. Task, scheduler, and namespace additions utilize Android KABI reserved fields (`ANDROID_KABI_RESERVE`).
@@ -102,8 +102,11 @@ For comprehensive architectural details, see [Documentation/features.md](Documen
 
 ## Installation
 
+> [!NOTE]
+> Two installation artifacts are produced: a prebuilt AVB-signed `boot.img` from the local `scripts/build_and_release.sh` workflow (flashed via fastbootd as described below), and the CI `Aphelion-Kernel-<version>-<commit>-MT6897.zip` AnyKernel3 package (flashed from recovery / `adb sideload`, never with fastboot — see [Documentation/flashing.md](Documentation/flashing.md)). CI does not produce a `boot.img`.
+
 > [!WARNING]
-> Use this image ONLY with the matching TB373FC/TB375FU firmware and vendor-module setup. The bootloader must already be unlocked. Always keep a tested backup of your stock `boot.img` before flashing.
+> Use this image ONLY with the matching TB373FU/TB375FC firmware and vendor-module setup. The bootloader must already be unlocked. Always keep a tested backup of your stock `boot.img` before flashing.
 
 ### 1. Enter Fastbootd
 
@@ -196,11 +199,13 @@ Run the 3-pass native build script to produce `Image` with all 6 source-built MT
 
 ```bash
 export ARCH=arm64
+export SUBARCH=arm64
 export LOCALVERSION=+
+export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$(git log -1 --format=%ct)" '+%a %b %d %H:%M:%S UTC %Y')"
 OUT=out scripts/build_aphelion_native.sh --target Image
 ```
 
-Or build only the standalone kernel `Image`:
+Or build only the standalone kernel `Image` (does not embed the 6 MT6897 modules):
 
 ```bash
 make ARCH=arm64 LLVM=1 O=out aphelion_defconfig
@@ -209,7 +214,7 @@ make -j"$(nproc)" ARCH=arm64 LLVM=1 O=out Image
 ```
 
 - **Toolchain enforcement:** CI downloads the pinned Neutron Clang `06092026` archive, verifies its SHA-256, checks that `clang --version` reports LLVM 24.0.0git, and uses separate toolchain/ccache/ThinLTO cache keys.
-- **Configuration:** `arch/arm64/configs/aphelion_defconfig` (overlay: `arch/arm64/configs/aphelion_release.config`).
+- **Configuration:** `arch/arm64/configs/aphelion_defconfig` is the build source of truth; `arch/arm64/configs/aphelion_release.config` is a preserved release snapshot that is not applied by any script or CI job.
 - **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) supports manual `flashable` (AnyKernel3 ZIP) and `image_only` builds with the pinned toolchain.
 - **Object caching:** Intermediate `.o` files are preserved in `out/` for fast incremental rebuilds.
 

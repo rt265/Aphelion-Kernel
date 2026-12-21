@@ -5,7 +5,7 @@
 > [!WARNING]
 > Always verify that your bootloader is unlocked and that you have a tested backup of your stock `boot.img` before flashing custom kernel images.
 
-1. **Target Device:** Lenovo Idea Tab Pro (TB373FU / TB375FC - MediaTek MT6897 / MT8792 / Dimensity 8300).
+1. **Target Device:** Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 (TB373FU / TB375FC - MediaTek MT6897 / Dimensity 8300).
 2. **Flash Mode:** MUST be flashed in **fastbootd** (`is-userspace: yes`), never in legacy bootloader fastboot.
 3. **Partition:** Flash only to the `boot` partition (`boot.img`). Do NOT flash as `vendor_boot` or `recovery`.
 
@@ -13,14 +13,15 @@
 
 ## 2. Kernel-only AnyKernel3 Recovery ZIP
 
-The CI `device_ready` and `release` builds produce
-`aphelion-kernel-<commit>-<mode>.zip` in the `aphelion-anykernel3` artifact
-along with its `.sha256` sidecar and `SHA256SUMS`.
+The CI `flashable` mode (the default) produces
+`Aphelion-Kernel-<version>-<commit>-MT6897.zip` (for example
+`Aphelion-Kernel-v1.9.0-nightly-<12-char-commit>-MT6897.zip`) in the
+`aphelion-anykernel3` artifact along with its `.sha256` sidecar. `image_only`
+mode does not produce an AnyKernel3 ZIP.
 
 1. Verify the ZIP checksum before copying it to the tablet:
    ```bash
-   sha256sum -c aphelion-kernel-<commit>-<mode>.zip.sha256
-   sha256sum -c SHA256SUMS
+   sha256sum -c Aphelion-Kernel-<version>-<commit>-MT6897.zip.sha256
    ```
 2. Back up your active stock `boot` partition to a safe PC location before any
    kernel change:
@@ -31,7 +32,7 @@ along with its `.sha256` sidecar and `SHA256SUMS`.
 3. Boot into recovery (TWRP/custom recovery) and apply the ZIP from recovery or
    `adb sideload`:
    ```bash
-   adb sideload aphelion-kernel-<commit>-<mode>.zip
+   adb sideload Aphelion-Kernel-<version>-<commit>-MT6897.zip
    ```
    The installer checks the device name (`TB373FU`/`TB375FC`, including
    lowercase variants), then uses `split_boot; flash_boot;` on `BLOCK=boot` for
@@ -48,6 +49,8 @@ backup and roll back with fastbootd if boot fails.
 ---
 
 ## 3. Standard Flashing Steps (Prebuilt `boot.img`)
+
+The prebuilt 64 MiB AVB-signed `boot.img` is produced by the local `scripts/build_and_release.sh` workflow; CI artifacts contain a raw `Image` and (in `flashable` mode) the AnyKernel3 ZIP instead.
 
 1. Reboot the tablet into fastbootd:
    ```bash
