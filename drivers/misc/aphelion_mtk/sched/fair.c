@@ -1571,6 +1571,12 @@ static inline bool task_demand_fits(struct task_struct *p, int dst_cpu)
 
 	/* bypass adaptive margin if capacity_updown_margin is enabled */
 	sugov_margin = AM_enabled ? get_adaptive_margin(dst_cpu) : SCHED_CAPACITY_SCALE;
+#ifdef CONFIG_UCLAMP_TASK
+	/* Avoid double-boosting when explicit uclamp limits are active (ALPS08878748). */
+	if (uclamp_eff_value(p, UCLAMP_MIN) > 0 ||
+	    uclamp_eff_value(p, UCLAMP_MAX) < SCHED_CAPACITY_SCALE)
+		sugov_margin = 1280;
+#endif
 
 	return (dst_capacity * SCHED_CAPACITY_SCALE * SCHED_CAPACITY_SCALE
 				> uclamp_task_util(p) * margin * sugov_margin);
