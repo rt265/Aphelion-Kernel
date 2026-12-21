@@ -222,6 +222,29 @@ void set_dsu_target_freq(struct cpufreq_policy *policy)
 					goto skip_single_idle_cpu;
 				}
 			}
+		} else if (i != gearid) {
+			int c;
+			bool all_idle = true;
+
+			for_each_cpu_and(c, &pd_info->cpus, cpu_active_mask) {
+				struct sugov_rq_data *sd =
+					&((struct mtk_rq *)cpu_rq(c)->android_vendor_data1)->sugov_data;
+
+				if (!available_idle_cpu(c) || READ_ONCE(sd->enq_ing)) {
+					all_idle = false;
+					break;
+				}
+			}
+			if (all_idle) {
+				for_each_cpu_and(c, &pd_info->cpus, cpu_active_mask) {
+					struct sugov_rq_data *sd =
+						&((struct mtk_rq *)cpu_rq(c)->android_vendor_data1)->sugov_data;
+
+					WRITE_ONCE(sd->enq_update_dsu_freq, true);
+				}
+				freq_state.dsu_freq_vote[i] = 0;
+				goto skip_single_idle_cpu;
+			}
 		}
 		ps = pd_get_freq_ps(wl_type, cpu, freq_state.cpu_freq[i], &opp);
 		freq_state.dsu_freq_vote[i] = ps->dsu_freq;
