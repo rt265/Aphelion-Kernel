@@ -1318,6 +1318,10 @@ static int alloc_capacity_table(void)
 	unsigned int nr_cpus;
 
 #if IS_ENABLED(CONFIG_MTK_GEARLESS_SUPPORT)
+	if (!csram_res) {
+		pr_info("csram_res is NULL!\n");
+		return -ENODEV;
+	}
 	sram_base_addr_freq_scaling =
 		ioremap(csram_res->start + REG_FREQ_SCALING, LUT_ROW_SIZE);
 	if (!sram_base_addr_freq_scaling) {
@@ -2095,6 +2099,9 @@ void mtk_map_util_freq(void *data, unsigned long util, unsigned long freq, struc
 	unsigned int cpu;
 	struct pd_capacity_info *pd_info;
 
+	if (!cpumask || cpumask_empty(cpumask))
+		return;
+
 	cpu = cpumask_first(cpumask);
 	gearid = topology_cluster_id(cpu);
 
@@ -2106,11 +2113,11 @@ void mtk_map_util_freq(void *data, unsigned long util, unsigned long freq, struc
 
 	util = (util * util_scale) >> SCHED_CAPACITY_SHIFT;
 	if (turn_point_util[gearid] &&
-		util > turn_point_util[gearid])
+		orig_util >= turn_point_util[gearid])
 		util = max(turn_point_util[gearid], orig_util * target_margin[gearid]
 					>> SCHED_CAPACITY_SHIFT);
 	else if (turn_point_util[gearid] &&
-		util < turn_point_util[gearid])
+		orig_util < turn_point_util[gearid])
 		util = min(turn_point_util[gearid], orig_util * target_margin_low[gearid]
 					>> SCHED_CAPACITY_SHIFT);
 
