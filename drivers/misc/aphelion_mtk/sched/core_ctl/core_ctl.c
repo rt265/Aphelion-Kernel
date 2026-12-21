@@ -686,7 +686,7 @@ int core_ctl_force_pause_cpu(unsigned int cpu, bool is_pause)
 	struct cpu_data *c;
 	struct cluster_data *cluster;
 
-	if (cpu > nr_cpu_ids)
+	if (cpu >= nr_cpu_ids)
 		return -EINVAL;
 
 	if (!cpu_online(cpu))
@@ -1348,13 +1348,14 @@ inline void core_ctl_update_active_cpu(unsigned int cpu)
 	struct cpu_data *c;
 	struct cluster_data *cluster;
 
-	if (cpu > nr_cpu_ids)
+	if (cpu >= nr_cpu_ids)
 		return;
 
 	spin_lock_irqsave(&state_lock, flags);
 	c = &per_cpu(cpu_state, cpu);
 	cluster = c->cluster;
-	cluster->active_cpus = get_active_cpu_count(cluster);
+	if (cluster)
+		cluster->active_cpus = get_active_cpu_count(cluster);
 	spin_unlock_irqrestore(&state_lock, flags);
 }
 EXPORT_SYMBOL(core_ctl_update_active_cpu);
