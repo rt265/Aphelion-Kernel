@@ -10,7 +10,7 @@
 #
 # Pass 1: Build base vmlinux + Module.symvers with CONFIG_APHELION_NATIVE_MODS=y
 #         and CONFIG_APHELION_NATIVE_MODS_DIR="" (empty table).
-# Pass 2: Compile the 13 source-built MT6897 modules out-of-tree against Pass 1,
+# Pass 2: Compile the 15 source-built MT6897 modules out-of-tree against Pass 1,
 #         audit against stock Lenovo 6.1.138 ABI (kCFI + consumed exports + import_ns),
 #         strip debug info, sign with the kernel build key, and zstd-19 compress.
 # Pass 3: Re-link vmlinux + Image (and optional Image.gz) with
@@ -46,7 +46,7 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,scheduler,mtk_core_ctl,task_turbo,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
+TARGETS="cpufreq_sugov_ext,cpuqos_v3,scheduler,mtk_core_ctl,task_turbo,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
 
 # Prefer explicit LLVM_BIN or system llvm-17 if clang is not already in PATH
 if [[ -z "${LLVM_BIN:-}" ]] && ! command -v clang >/dev/null 2>&1 && [[ -x /usr/lib/llvm-17/bin/clang ]]; then
@@ -114,10 +114,10 @@ if [[ -n "${THINLTO_CACHE_DIR:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Pass 2: build 13 MT6897 replacement modules in dependency order
+# Pass 2: build 15 MT6897 replacement modules in dependency order
 # ---------------------------------------------------------------------------
 p2_start=$(date +%s)
-echo ">>> [Pass 2] Building 13 MT6897 native modules..."
+echo ">>> [Pass 2] Building 15 MT6897 native modules..."
 rm -rf "${STAGE_DIR}" "${SYMVERS_DIR}"
 mkdir -p "${STAGE_DIR}" "${SYMVERS_DIR}"
 
@@ -219,7 +219,13 @@ build_and_stage cpufreq_sugov_ext "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.
 	CONFIG_NONLINEAR_FREQ_CTL=y \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_NONLINEAR_FREQ_CTL=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1 -DCONFIG_MTK_SCHEDULER_MODULE=1 -DCONFIG_MTK_GEARLESS_SUPPORT=1 -DCONFIG_MTK_OPP_CAP_INFO=1 -DCONFIG_MTK_OPP_MIN=1 -DCONFIG_MTK_SCHED_FAST_LOAD_TRACKING=1 -DCONFIG_MTK_SCHED_GROUP_AWARE=1 -DCONFIG_MTK_THERMAL_INTERFACE_MODULE=1"
 
-# 2. scheduler.ko (depends on cpufreq_sugov_ext)
+# 1b. cpuqos_v3.ko (depends on mtk_slbc; required by scheduler)
+build_and_stage cpuqos_v3 "${MTK_SRC}/cpuqos_v3" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_CPUQOS_V3=m \
+	SCHED_SRC="${MTK_SRC}/sched" \
+	EXTRA_CFLAGS="-DCONFIG_MTK_CPUQOS_V3_MODULE=1"
+
+# 2. scheduler.ko (depends on cpufreq_sugov_ext, cpuqos_v3)
 build_and_stage scheduler "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_SCHEDULER=m \
 	CONFIG_MTK_CPUFREQ_SUGOV_EXT=n \
@@ -290,6 +296,12 @@ build_and_stage mtk_qos "${MTK_SRC}/qos" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_DRAMC=m \
 	CONFIG_MTK_EMI=m \
 	EXTRA_CFLAGS="-DCONFIG_MTK_QOS_FRAMEWORK_MODULE=1 -DCONFIG_MTK_TINYSYS_SSPM_V3=1 -DCONFIG_MTK_TINYSYS_SCMI_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1 -DCONFIG_MTK_EMI_MODULE=1"
+
+# 2h. mtk_gpu_qos.ko (depends on mtk_gpu_hal, mtk_gpufreq_wrapper, mtk_qos)
+build_and_stage mtk_gpu_qos "${MTK_SRC}/gpu_qos" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_GPU_QOS=m \
+	QOS_SRC="${MTK_SRC}/qos" \
+	EXTRA_CFLAGS="-DCONFIG_MTK_GPU_QOS_MODULE=1"
 
 # 3. ged.ko (depends on gpufreq/gpueb/sspm/system_heap/mediatek-drm/mtk_gpu_qos)
 build_and_stage ged "${MTK_SRC}/ged" "${SYMVERS_DIR}/cumulative.symvers" \

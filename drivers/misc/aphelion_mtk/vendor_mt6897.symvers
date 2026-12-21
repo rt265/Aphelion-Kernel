@@ -1913,3 +1913,5 @@
 0x69601fbf	scmi_tinysys_common_get	tinysys-scmi	EXPORT_SYMBOL_GPL	
 0x4056037d	scmi_tinysys_event_notify	tinysys-scmi	EXPORT_SYMBOL_GPL	
 0x1271fac9	scmi_tinysys_register_event_notifier	tinysys-scmi	EXPORT_SYMBOL_GPL	
+0x7b5d5538	slbc_sram_read	mtk_slbc	EXPORT_SYMBOL_GPL	
+0xd69df2e7	slbc_sram_write	mtk_slbc	EXPORT_SYMBOL_GPL	
