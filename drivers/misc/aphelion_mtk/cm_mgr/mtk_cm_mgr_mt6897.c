@@ -52,6 +52,19 @@ spinlock_t cm_mgr_lock;
 static int cm_mgr_idx;
 static int cm_mgr_dram_opp = -1;
 static int pm_qos_update_request_status;
+static u32 last_icc_bw;
+
+static void cm_mgr_update_bw(u32 bw)
+{
+	struct icc_path *bw_path = cm_mgr_get_bw_path();
+
+	if (!bw_path)
+		return;
+	if (READ_ONCE(last_icc_bw) == bw)
+		return;
+	WRITE_ONCE(last_icc_bw, bw);
+	icc_set_bw(bw_path, 0, bw);
+}
 
 static unsigned int prev_freq_idx[CM_MGR_CPU_CLUSTER];
 static unsigned int prev_freq[CM_MGR_CPU_CLUSTER];
@@ -128,7 +141,7 @@ void csram_write(unsigned int offs, unsigned int val)
 
 u32 cm_mgr_get_perfs_mt6897(int num)
 {
-	if (num < 0 || num >= cm_mgr_get_num_perf())
+	if (!cm_mgr_perfs || num < 0 || num >= cm_mgr_get_num_perf())
 		return 0;
 	return cm_mgr_perfs[num];
 }
@@ -165,20 +178,17 @@ static int cm_mgr_check_dram_type(void)
 
 static void cm_mgr_timeout_process(struct work_struct *work)
 {
-	struct icc_path *bw_path = cm_mgr_get_bw_path();
-
-	if (bw_path)
-		icc_set_bw(bw_path, 0, 0);
+	cm_mgr_update_bw(0);
 }
 
 static void cm_mgr_perf_timeout_timer_fn(struct timer_list *timer)
 {
-	if (pm_qos_update_request_status) {
+	if (READ_ONCE(pm_qos_update_request_status)) {
 		cm_mgr_dram_opp = -1;
 		cm_mgr_set_dram_opp_base(cm_mgr_dram_opp);
 		schedule_delayed_work(&cm_mgr_timeout_work, 1);
 
-		pm_qos_update_request_status = 0;
+		WRITE_ONCE(pm_qos_update_request_status, 0);
 		debounce_times_perf_down_local_set(-1);
 	}
 }
@@ -188,7 +198,7 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 	unsigned long expires;
 	int down_local;
 
-	if (enable || pm_qos_update_request_status) {
+	if (enable || READ_ONCE(pm_qos_update_request_status)) {
 		expires = jiffies + CM_MGR_PERF_TIMEOUT_MS;
 		mod_timer(&cm_mgr_perf_timeout_timer, expires);
 	}
@@ -197,6 +207,7 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 		if (!cm_mgr_get_perf_enable())
 			return;
 
+		cancel_delayed_work(&cm_mgr_timeout_work);
 		debounce_times_perf_down_local_set(0);
 
 		perf_now = ktime_get();
@@ -211,10 +222,9 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 
 		cm_mgr_dram_opp = cm_mgr_judge_perfs_dram_opp(cm_mgr_dram_opp);
 
-		icc_set_bw(cm_mgr_get_bw_path(), 0,
-			   cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp));
+		cm_mgr_update_bw(cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp));
 
-		pm_qos_update_request_status = enable;
+		WRITE_ONCE(pm_qos_update_request_status, enable);
 	} else {
 		down_local = debounce_times_perf_down_local_get();
 		if (down_local < 0)
@@ -224,8 +234,8 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 		debounce_times_perf_down_local_set(down_local);
 		if (down_local < debounce_times_perf_down_get()) {
 			if (cm_mgr_get_dram_opp_base() < 0) {
-				icc_set_bw(cm_mgr_get_bw_path(), 0, 0);
-				pm_qos_update_request_status = enable;
+				cm_mgr_update_bw(0);
+				WRITE_ONCE(pm_qos_update_request_status, enable);
 				debounce_times_perf_down_local_set(-1);
 				return;
 			}
@@ -240,13 +250,12 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 					  debounce_times_perf_down_local_get() /
 					  debounce_times_perf_down_get();
 
-			icc_set_bw(cm_mgr_get_bw_path(), 0,
-				   cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp));
+			cm_mgr_update_bw(cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp));
 		} else {
 			cm_mgr_dram_opp = -1;
 			cm_mgr_set_dram_opp_base(cm_mgr_dram_opp);
-			icc_set_bw(cm_mgr_get_bw_path(), 0, 0);
-			pm_qos_update_request_status = enable;
+			cm_mgr_update_bw(0);
+			WRITE_ONCE(pm_qos_update_request_status, enable);
 			debounce_times_perf_down_local_set(-1);
 		}
 	}
