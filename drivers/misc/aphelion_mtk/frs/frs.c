@@ -135,9 +135,16 @@ int eara_nl_send_to_user(void *buf, int size)
 	int len = NLMSG_SPACE(size);
 	void *data;
 	int ret;
+	int target_pid;
 	static int c;
 
-	if (frs_nl_sk == NULL)
+	if (READ_ONCE(frs_nl_sk) == NULL)
+		return -1;
+
+	mutex_lock(&pre_lock);
+	target_pid = frs_pid;
+	mutex_unlock(&pre_lock);
+	if (target_pid <= 0)
 		return -1;
 
 	skb = alloc_skb(len, GFP_ATOMIC);
@@ -155,11 +162,11 @@ int eara_nl_send_to_user(void *buf, int size)
 
 	pr_debug(TAG "Netlink_unicast size=%d\n", size);
 
-	ret = netlink_unicast(frs_nl_sk, skb, frs_pid, MSG_DONTWAIT);
+	ret = netlink_unicast(frs_nl_sk, skb, target_pid, MSG_DONTWAIT);
 	if (ret < 0 && c < 3) {
-		pr_debug(TAG "Send to pid %d failed %d, retry %d\n", frs_pid, ret, c);
+		pr_debug(TAG "Send to pid %d failed %d, retry %d\n", target_pid, ret, c);
 		c++;
-	} else if (ret == 0)
+	} else if (ret >= 0)
 		c = 0;
 	if (c >= 3) {
 		switch_eara(0, -1);
@@ -285,6 +292,12 @@ int __init eara_thrm_pre_init(void)
 	ret = sysfs_merge_group(kernel_kobj, &thermal_attr_group);
 	if (ret) {
 		pr_info("%s failed to create thermal sysfs, ret=%d!\n", TAG, ret);
+		eara_pre_change_fp = NULL;
+		eara_pre_change_single_fp = NULL;
+		if (frs_nl_sk) {
+			netlink_kernel_release(frs_nl_sk);
+			frs_nl_sk = NULL;
+		}
 		return ret;
 	}
 	return 0;
