@@ -28,6 +28,9 @@
 
 #include <linux/types.h>
 #include <linux/wait.h>
+#if IS_ENABLED(CONFIG_MALI_MTK_KTHREAD_ENHANCE)
+#include <linux/kthread.h>
+#endif /* CONFIG_MALI_MTK_KTHREAD_ENHANCE */
 
 #include "mali_kbase_csf_firmware.h"
 #include "mali_kbase_refcount_defs.h"
@@ -525,6 +528,8 @@ struct kbase_protected_suspend_buffer {
  *                           or it becomes unblocked during protected mode. The
  *                           flag helps Scheduler confirm if the group actually
  *                           became non idle or not.
+ * @idle_on_stop:     True if the group was idle when a halt (suspend or
+ *                    terminate) request was sent.
  * @bound_queues:   Array of registered queues bound to this queue group.
  * @doorbell_nr:    Index of the hardware doorbell page assigned to the
  *                  group.
@@ -581,6 +586,7 @@ struct kbase_queue_group {
 	bool faulted;
 	bool cs_unrecoverable;
 	bool reevaluate_idle_status;
+	bool idle_on_stop;
 
 	struct kbase_queue *bound_queues[MAX_SUPPORTED_STREAMS_PER_GROUP];
 
@@ -771,8 +777,12 @@ struct kbase_csf_scheduler_context {
 	u32 num_runnable_grps;
 	struct list_head idle_wait_groups;
 	u32 num_idle_wait_grps;
+#if IS_ENABLED(CONFIG_MALI_MTK_KTHREAD_ENHANCE)
+	struct kthread_work sync_update_work;
+#else
 	struct workqueue_struct *sync_update_wq;
 	struct work_struct sync_update_work;
+#endif /* CONFIG_MALI_MTK_KTHREAD_ENHANCE */
 	u32 ngrp_to_schedule;
 	struct kbase_csf_ctx_heap_reclaim_info heap_info;
 };
@@ -1142,8 +1152,14 @@ struct kbase_csf_scheduler {
 	struct kbase_context *top_ctx;
 	struct kbase_queue_group *top_grp;
 	struct kbase_queue_group *active_protm_grp;
+#if IS_ENABLED(CONFIG_MALI_MTK_KTHREAD_ENHANCE)
+	struct kthread_worker *idle_worker;
+	struct kthread_work gpu_idle_work;
+	struct kthread_worker *sync_update_worker;
+#else
 	struct workqueue_struct *idle_wq;
 	struct work_struct gpu_idle_work;
+#endif /* CONFIG_MALI_MTK_KTHREAD_ENHANCE */
 	bool fast_gpu_idle_handling;
 	atomic_t gpu_no_longer_idle;
 	atomic_t non_idle_offslot_grps;

@@ -10,6 +10,7 @@
 #include <linux/io.h>
 #include <linux/mm.h>
 #include <linux/slab.h>
+#include <linux/cpu.h>
 #include <linux/cpumask.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
@@ -23,6 +24,7 @@
 #include "eas_plus.h"
 #include "eas_trace.h"
 #include "common.h"
+#include "vip.h"
 #include <mt-plat/mtk_irq_mon.h>
 #include "sugov/cpufreq.h"
 
@@ -82,8 +84,11 @@ static void task_rotate_work_func(struct work_struct *work)
 	struct rq *src_rq, *dst_rq;
 
 	irq_log_store();
+	/* Make sure no CPUs can come up or down */
+	cpus_read_lock();
 	ret = migrate_swap(wr->src_task, wr->dst_task,
 			task_cpu(wr->dst_task), task_cpu(wr->src_task));
+	cpus_read_unlock();
 	irq_log_store();
 
 	if (ret == 0) {
@@ -267,6 +272,11 @@ void task_check_for_rotation(struct rq *src_rq)
 
 		if (is_reserved(i))
 			continue;
+
+#if IS_ENABLED(CONFIG_MTK_SCHED_VIP_TASK)
+		if (task_is_vip(rq->curr, NOT_VIP))
+			continue;
+#endif
 
 		compute_effective_softmask(rq->curr, &dst_ls, &dst_eff);
 		if (dst_ls && !cpumask_test_cpu(src_cpu, &dst_eff))

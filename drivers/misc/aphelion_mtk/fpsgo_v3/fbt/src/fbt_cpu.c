@@ -4191,18 +4191,19 @@ static int update_quota(struct fbt_boost_info *boost_info, int target_fps,
 		boost_info->quota_cnt += 1;
 	}
 	boost_info->quota_cur_idx = new_idx;
-	boost_info->quota_cnt = clamp(boost_info->quota_cnt, 0, QUOTA_MAX_SIZE);
+	boost_info->quota_cnt = clamp(boost_info->quota_cnt, 1, QUOTA_MAX_SIZE);
 
 	/* remove outlier */
 	avg = boost_info->quota / boost_info->quota_cnt;
 	boost_info->enq_avg = boost_info->enq_sum / boost_info->quota_cnt;
 	boost_info->deq_avg = boost_info->deq_sum / boost_info->quota_cnt;
 
-	if (first_idx <= new_idx)
+	if (first_idx <= new_idx) {
+		new_idx = clamp(new_idx, first_idx, QUOTA_MAX_SIZE - 1);
 		for (i = first_idx; i <= new_idx; i++)
 			std_square += (long long)(boost_info->quota_raw[i] - avg) *
 			(long long)(boost_info->quota_raw[i] - avg);
-	else {
+	} else {
 		for (i = first_idx; i < QUOTA_MAX_SIZE; i++)
 			std_square += (long long)(boost_info->quota_raw[i] - avg) *
 			(long long)(boost_info->quota_raw[i] - avg);
@@ -4541,12 +4542,14 @@ void fbt_get_l2q_ns(struct render_info *iter, unsigned long long cur_queue_end_t
 
 	// Get Frame N's L2Q time.
 	index = iter->l2q_index;
+	if (index < 0 || index >= MAX_SF_BUFFER_SIZE)
+		return;
 
-	if (logical_head_time_ns && index >= 0)
+	if (logical_head_time_ns)
 		*logical_head_time_ns = iter->l2q_info[index].logic_head_fixed_ts;
-	if (l2q_ns && index >= 0)
+	if (l2q_ns)
 		*l2q_ns = iter->l2q_info[index].l2q_ts;
-	if (is_logic_head_alive && index >= 0)
+	if (is_logic_head_alive)
 		*is_logic_head_alive = iter->l2q_info[index].is_logic_head_alive;
 
 	if (index >= 0)
@@ -6203,6 +6206,11 @@ int fpsgo_base2fbt_get_max_blc_pid(int *pid, unsigned long long *buffer_id)
 	mutex_unlock(&fbt_mlock);
 
 	return 1;
+}
+
+int fpsgo_base2fbt_get_cluster_num(void)
+{
+	return cluster_num;
 }
 
 void fpsgo_base2fbt_check_max_blc(void)

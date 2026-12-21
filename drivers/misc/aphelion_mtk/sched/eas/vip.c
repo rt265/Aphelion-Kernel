@@ -30,6 +30,14 @@ inline unsigned int num_vip_in_cpu(int cpu)
 	return vrq->num_vip_tasks;
 }
 
+unsigned int sum_num_vip_in_cpu(int cpu)
+{
+	struct vip_rq *vrq = &per_cpu(vip_rq, cpu);
+
+	return vrq->num_vip_tasks;
+}
+EXPORT_SYMBOL_GPL(sum_num_vip_in_cpu);
+
 struct task_struct *vts_to_ts(struct vip_task_struct *vts)
 {
 	struct mtk_task *mts = container_of(vts, struct mtk_task, vip_task);
@@ -147,6 +155,9 @@ static void insert_vip_task(struct rq *rq, struct vip_task_struct *vts,
 {
 	struct list_head *pos;
 	struct vip_rq *vrq = &per_cpu(vip_rq, cpu_of(rq));
+
+	if (vts->vip_list.next == NULL || !list_empty(&vts->vip_list))
+		return;
 
 	list_for_each(pos, &vrq->vip_tasks) {
 		struct vip_task_struct *tmp_vts = container_of(pos, struct vip_task_struct,
@@ -500,6 +511,9 @@ static void account_vip_runtime(struct rq *rq, struct task_struct *curr)
 
 	lockdep_assert_held(&rq->__lock);
 
+	if (vts->vip_list.next == NULL || list_empty(&vts->vip_list))
+		return;
+
 	/*
 	 * RQ clock update happens in tick path in the scheduler.
 	 * Since we drop the lock in the scheduler before calling
@@ -671,13 +685,15 @@ void vip_replace_next_task_fair(void *unused, struct rq *rq, struct task_struct 
 	vts = list_first_entry(&vrq->vip_tasks, struct vip_task_struct, vip_list);
 	vip = vts_to_ts(vts);
 
-	*p = vip;
-	*se = &vip->se;
-	*repick = true;
+	if (task_cpu(vip) == cpu_of(rq)) {
+		*p = vip;
+		*se = &vip->se;
+		*repick = true;
 
-	if (simple) {
-		for_each_sched_entity((*se))
-			set_next_entity(cfs_rq_of(*se), *se);
+		if (simple) {
+			for_each_sched_entity((*se))
+				set_next_entity(cfs_rq_of(*se), *se);
+		}
 	}
 }
 

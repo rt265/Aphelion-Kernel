@@ -1572,7 +1572,9 @@ static ssize_t nvt_game_mode_store(struct file *file, const char *buffer, size_t
 	char dbg[10] = { 0 };
 	uint8_t state;
 	int ret;
-	
+
+	if (!count)
+		return -EINVAL;
 	ret = copy_from_user(dbg, (uint8_t *) buffer, sizeof(uint8_t));
 	if (ret)
 		return -EINVAL;

@@ -2691,7 +2691,9 @@ static bool ged_dvfs_policy(
 		/* Back to frame base when uncomplete time is smller than fb_timeout */
 		if (g_ged_frame_base_optimize &&
 				ged_get_policy_state() == POLICY_STATE_FB_FALLBACK &&
-				((u64)t_gpu_uncomplete * 1000) < fb_timeout) {
+				t_gpu_uncomplete >= 0 &&
+				(u64)t_gpu_uncomplete <= ULLONG_MAX / 1000 &&
+				(u64)t_gpu_uncomplete < fb_timeout / 1000) {
 			u64 fb_tmp_timer = fb_timeout - ((u64)t_gpu_uncomplete * 1000);
 			// consider workqueue latency
 			if (fb_tmp_timer > TIMER_LATENCY)
@@ -3779,10 +3781,13 @@ GED_ERROR ged_dvfs_system_init(void)
 	g_sum_loading = 0;
 	g_sum_delta_time = 0;
 
-	g_ged_dvfs_commit_idx = gpufreq_get_opp_num(TARGET_DEFAULT) - 1;
-	g_ged_dvfs_commit_top_idx = gpufreq_get_opp_num(TARGET_GPU) - 1;
+	if (gpufreq_get_opp_num(TARGET_DEFAULT) > 0) {
+		g_ged_dvfs_commit_idx = gpufreq_get_opp_num(TARGET_DEFAULT) - 1;
+		g_last_def_commit_freq_id = g_ged_dvfs_commit_idx;
+	}
+	if (gpufreq_get_opp_num(TARGET_GPU) > 0)
+		g_ged_dvfs_commit_top_idx = gpufreq_get_opp_num(TARGET_GPU) - 1;
 	g_ged_dvfs_commit_dual = (g_ged_dvfs_commit_top_idx << 8) | g_ged_dvfs_commit_idx;
-	g_last_def_commit_freq_id = g_ged_dvfs_commit_idx;
 	g_is_onboot = 1;
 
 	return GED_OK;

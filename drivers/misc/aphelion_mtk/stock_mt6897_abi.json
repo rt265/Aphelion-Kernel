@@ -240,6 +240,40 @@
     },
     "name": "cpufreq_sugov_ext"
   },
+  "cpuqos_v3": {
+    "all_exports_count": 7,
+    "consumed_exports": {
+      "set_group_pd": [
+        "scheduler"
+      ],
+      "set_task_pd": [
+        "scheduler"
+      ]
+    },
+    "depends": [
+      "mtk_slbc"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "delayed_work_timer_fn": "0000000091b4a83a",
+      "seq_lseek": "00000000e61887de",
+      "seq_read": "00000000e866e2f4",
+      "single_release": "000000008f07ca55",
+      "trace_event_raw_init": "000000005f1beafd",
+      "trace_event_reg": "0000000090ff28b4"
+    },
+    "name": "cpuqos_v3"
+  },
+  "frs": {
+    "all_exports_count": 0,
+    "consumed_exports": {},
+    "depends": [
+      "mtk_fpsgo"
+    ],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "frs"
+  },
   "ged": {
     "all_exports_count": 113,
     "consumed_exports": {
@@ -465,6 +499,141 @@
     },
     "name": "mali_kbase_mt6897_r44"
   },
+  "mtk_cm_mgr": {
+    "all_exports_count": 42,
+    "consumed_exports": {
+      "cm_mgr_check_dts_setting": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_common_exit": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_common_init": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_bw_path": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_dram_opp_base": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_enable": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_num_array": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_num_perf": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_perf_enable": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_perf_mode_ceiling_opp": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_perf_mode_enable": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_perf_mode_thd": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_get_sspm_version": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_judge_perfs_dram_opp": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_perf_set_status": [
+        "mtk_fpsgo"
+      ],
+      "cm_mgr_register_hook": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_bw_path": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_dram_opp_base": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_num_array": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_num_perf": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_perf_mode_ceiling_opp": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_perf_mode_enable": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_set_perf_mode_thd": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_unregister_hook": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "cm_mgr_update_dram_by_cpu_opp": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "debounce_times_perf_down_get": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "debounce_times_perf_down_local_get": [
+        "mtk_cm_mgr_mt6897"
+      ],
+      "debounce_times_perf_down_local_set": [
+        "mtk_cm_mgr_mt6897"
+      ]
+    },
+    "depends": [
+      "mtk_cm_ipi",
+      "mtk_disp_notify"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "delayed_work_timer_fn": "0000000091b4a83a"
+    },
+    "name": "mtk_cm_mgr"
+  },
+  "mtk_cm_mgr_mt6897": {
+    "all_exports_count": 0,
+    "consumed_exports": {},
+    "depends": [
+      "mtk-dvfsrc",
+      "mtk_cm_ipi",
+      "mtk_cm_mgr",
+      "mtk_dramc"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "delayed_work_timer_fn": "0000000091b4a83a",
+      "trace_event_raw_init": "000000005f1beafd",
+      "trace_event_reg": "0000000090ff28b4"
+    },
+    "name": "mtk_cm_mgr_mt6897"
+  },
+  "mtk_core_ctl": {
+    "all_exports_count": 21,
+    "consumed_exports": {},
+    "depends": [
+      "cpufreq_sugov_ext",
+      "scheduler",
+      "thermal_interface"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "delayed_work_timer_fn": "0000000091b4a83a",
+      "param_get_uint": "00000000c64c3dfc",
+      "seq_lseek": "00000000e61887de",
+      "seq_read": "00000000e866e2f4",
+      "single_release": "000000008f07ca55",
+      "trace_event_raw_init": "000000005f1beafd",
+      "trace_event_reg": "0000000090ff28b4"
+    },
+    "name": "mtk_core_ctl"
+  },
   "mtk_fpsgo": {
     "all_exports_count": 59,
     "consumed_exports": {
@@ -627,6 +796,65 @@
     },
     "name": "mtk_fpsgo"
   },
+  "mtk_gpu_qos": {
+    "all_exports_count": 4,
+    "consumed_exports": {
+      "MTKGPUQoS_mode": [
+        "ged"
+      ],
+      "MTKGPUQoS_setup": [
+        "ged"
+      ]
+    },
+    "depends": [
+      "mtk_gpu_hal",
+      "mtk_gpufreq_wrapper",
+      "mtk_qos"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "delayed_work_timer_fn": "0000000091b4a83a",
+      "seq_lseek": "00000000e61887de",
+      "seq_read": "00000000e866e2f4",
+      "single_release": "000000008f07ca55"
+    },
+    "name": "mtk_gpu_qos"
+  },
+  "mtk_qos": {
+    "all_exports_count": 27,
+    "consumed_exports": {
+      "qos_ipi_to_sspm_scmi_command": [
+        "mtk_gpu_qos"
+      ],
+      "qos_rec_check_sram_ext": [
+        "mtk_perf_common"
+      ],
+      "qos_rec_get_dramc_hist_bw": [
+        "mtk_perf_common"
+      ],
+      "qos_rec_get_hist_bw": [
+        "mtk_perf_common"
+      ],
+      "qos_rec_get_hist_data_bw": [
+        "mtk_perf_common"
+      ],
+      "qos_rec_get_hist_idx": [
+        "mtk_perf_common"
+      ],
+      "qos_sram_read": [
+        "mtk_perf_common"
+      ]
+    },
+    "depends": [
+      "emi",
+      "mtk_dramc",
+      "sspm_v3",
+      "tinysys-scmi"
+    ],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "mtk_qos"
+  },
   "nt36532": {
     "all_exports_count": 6,
     "consumed_exports": {
@@ -777,5 +1005,36 @@
       "trace_event_reg": "0000000090ff28b4"
     },
     "name": "scheduler"
+  },
+  "task_turbo": {
+    "all_exports_count": 0,
+    "consumed_exports": {},
+    "depends": [
+      "cpufreq_sugov_ext"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "param_get_int": "00000000c64c3dfc",
+      "param_get_uint": "00000000c64c3dfc",
+      "trace_event_raw_init": "000000005f1beafd",
+      "trace_event_reg": "0000000090ff28b4"
+    },
+    "name": "task_turbo"
+  },
+  "touch_boost": {
+    "all_exports_count": 0,
+    "consumed_exports": {},
+    "depends": [
+      "mtk_ioctl_touch_boost",
+      "mtk_perf_ioctl",
+      "powerhal_cpu_ctrl",
+      "scheduler"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "trace_event_raw_init": "000000005f1beafd",
+      "trace_event_reg": "0000000090ff28b4"
+    },
+    "name": "touch_boost"
   }
 }

@@ -222,6 +222,29 @@ void set_dsu_target_freq(struct cpufreq_policy *policy)
 					goto skip_single_idle_cpu;
 				}
 			}
+		} else if (i != gearid) {
+			int c;
+			bool all_idle = true;
+
+			for_each_cpu_and(c, &pd_info->cpus, cpu_active_mask) {
+				struct sugov_rq_data *sd =
+					&((struct mtk_rq *)cpu_rq(c)->android_vendor_data1)->sugov_data;
+
+				if (!available_idle_cpu(c) || READ_ONCE(sd->enq_ing)) {
+					all_idle = false;
+					break;
+				}
+			}
+			if (all_idle) {
+				for_each_cpu_and(c, &pd_info->cpus, cpu_active_mask) {
+					struct sugov_rq_data *sd =
+						&((struct mtk_rq *)cpu_rq(c)->android_vendor_data1)->sugov_data;
+
+					WRITE_ONCE(sd->enq_update_dsu_freq, true);
+				}
+				freq_state.dsu_freq_vote[i] = 0;
+				goto skip_single_idle_cpu;
+			}
 		}
 		ps = pd_get_freq_ps(wl_type, cpu, freq_state.cpu_freq[i], &opp);
 		freq_state.dsu_freq_vote[i] = ps->dsu_freq;
@@ -1318,6 +1341,10 @@ static int alloc_capacity_table(void)
 	unsigned int nr_cpus;
 
 #if IS_ENABLED(CONFIG_MTK_GEARLESS_SUPPORT)
+	if (!csram_res) {
+		pr_info("csram_res is NULL!\n");
+		return -ENODEV;
+	}
 	sram_base_addr_freq_scaling =
 		ioremap(csram_res->start + REG_FREQ_SCALING, LUT_ROW_SIZE);
 	if (!sram_base_addr_freq_scaling) {
@@ -2095,6 +2122,9 @@ void mtk_map_util_freq(void *data, unsigned long util, unsigned long freq, struc
 	unsigned int cpu;
 	struct pd_capacity_info *pd_info;
 
+	if (!cpumask || cpumask_empty(cpumask))
+		return;
+
 	cpu = cpumask_first(cpumask);
 	gearid = topology_cluster_id(cpu);
 
@@ -2106,11 +2136,11 @@ void mtk_map_util_freq(void *data, unsigned long util, unsigned long freq, struc
 
 	util = (util * util_scale) >> SCHED_CAPACITY_SHIFT;
 	if (turn_point_util[gearid] &&
-		util > turn_point_util[gearid])
+		orig_util >= turn_point_util[gearid])
 		util = max(turn_point_util[gearid], orig_util * target_margin[gearid]
 					>> SCHED_CAPACITY_SHIFT);
 	else if (turn_point_util[gearid] &&
-		util < turn_point_util[gearid])
+		orig_util < turn_point_util[gearid])
 		util = min(turn_point_util[gearid], orig_util * target_margin_low[gearid]
 					>> SCHED_CAPACITY_SHIFT);
 

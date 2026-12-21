@@ -366,7 +366,7 @@ eenv_pd_max_util(int gear_idx, struct energy_env *eenv, struct cpumask *pd_cpus,
 	if (eenv->pds_max_util[gear_idx][dst_idx] != -1)
 		return  eenv->pds_max_util[gear_idx][dst_idx];
 
-	for_each_cpu(cpu, pd_cpus) {
+	for_each_cpu_and(cpu, pd_cpus, cpu_active_mask) {
 		struct task_struct *tsk = (cpu == dst_cpu) ? p : NULL;
 		unsigned long util = cpu_util_next(cpu, p, dst_cpu);
 		unsigned long cpu_util;
@@ -1571,6 +1571,12 @@ static inline bool task_demand_fits(struct task_struct *p, int dst_cpu)
 
 	/* bypass adaptive margin if capacity_updown_margin is enabled */
 	sugov_margin = AM_enabled ? get_adaptive_margin(dst_cpu) : SCHED_CAPACITY_SCALE;
+#ifdef CONFIG_UCLAMP_TASK
+	/* Avoid double-boosting when explicit uclamp limits are active (ALPS08878748). */
+	if (uclamp_eff_value(p, UCLAMP_MIN) > 0 ||
+	    uclamp_eff_value(p, UCLAMP_MAX) < SCHED_CAPACITY_SCALE)
+		sugov_margin = 1280;
+#endif
 
 	return (dst_capacity * SCHED_CAPACITY_SCALE * SCHED_CAPACITY_SCALE
 				> uclamp_task_util(p) * margin * sugov_margin);
@@ -1766,7 +1772,7 @@ static void mtk_find_best_candidates(struct cpumask *candidates, struct task_str
 		cnt = sort_thermal_headroom(cpus, cpu_order, in_irq);
 
 		for (i = 0; i < cnt; i++) {
-			cpu = in_irq ? cpu_order[0] + i : cpu_order[i];
+			cpu = cpu_order[i];
 #else
 		for_each_cpu(cpu, cpus) {
 #endif

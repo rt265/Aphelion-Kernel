@@ -613,7 +613,7 @@ static void fstb_post_process_target_fps(int tfps, int margin, int diff,
 	int max_limit = dfps_ceiling * 1000;
 	unsigned long long local_time = 1000000000000ULL;
 
-	if (!vsync_fps_disable)
+	if (!vsync_fps_disable && vsync_period > 0)
 		max_limit = min(max_limit, FSTB_USEC_DIVIDER * 1000 / vsync_period);
 
 	local_tfps = tfps * 1000;
