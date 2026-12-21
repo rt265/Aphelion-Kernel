@@ -322,7 +322,7 @@ static void probe_android_vh_alter_futex_plist_add(void *ignore, struct plist_no
 	bool prev_turbo = 1;
 	bool this_turbo;
 
-	if (!sub_feat_enable(SUB_FEAT_LOCK) &&
+	if (!sub_feat_enable(SUB_FEAT_LOCK) ||
 	    !is_turbo_task(current)) {
 		*already_on_hb = false;
 		return;
@@ -350,7 +350,10 @@ static void probe_android_rvh_select_task_rq_fair(void *ignore, struct task_stru
 							int prev_cpu, int sd_flag,
 							int wake_flags, int *target_cpu)
 {
-	*target_cpu = select_turbo_cpu(p);
+	int turbo_cpu = select_turbo_cpu(p);
+
+	if (turbo_cpu >= 0)
+		*target_cpu = turbo_cpu;
 }
 
 static inline struct task_struct *rwsem_owner(struct rw_semaphore *sem)
@@ -488,10 +491,13 @@ int find_best_turbo_cpu(struct task_struct *p)
 	int max_spare_cpu = -1;
 	int new_cpu = -1;
 
-	/* The order is B, BL, LL cluster */
+	/*
+	 * MT6897 1+3+4: scan Prime (i == 0) first, then spill to Big (i == 1)
+	 * when Prime is busy instead of piling turbo tasks onto one core.
+	 * Keep Little cores (i >= 2) out of turbo placement for burst latency.
+	 */
 	for_each_hmp_domain_L_first(domain) {
-		/* check fastest domain for turbo task */
-		if (i != 0)
+		if (i > 1)
 			break;
 		for_each_cpu(iter_cpu, &domain->possible_cpus) {
 
@@ -501,8 +507,8 @@ int find_best_turbo_cpu(struct task_struct *p)
 				continue;
 
 			/*
-			 * favor tasks that prefer idle cpus
-			 * to improve latency
+			 * favor idle Prime first, then idle Big core
+			 * to minimize wakeup latency
 			 */
 			if (idle_cpu(iter_cpu)) {
 				new_cpu = iter_cpu;
@@ -518,7 +524,7 @@ int find_best_turbo_cpu(struct task_struct *p)
 		}
 		i++;
 	}
-	if (max_spare_cpu > 0)
+	if (max_spare_cpu >= 0)
 		new_cpu = max_spare_cpu;
 out:
 	trace_select_turbo_cpu(new_cpu, p, max_spare_cap, max_spare_cpu);
@@ -1040,11 +1046,14 @@ static inline int get_st_group_id(struct task_struct *task)
 #if IS_ENABLED(CONFIG_CGROUP_SCHED)
 	const int subsys_id = cpu_cgrp_id;
 	struct cgroup *grp;
+	int id = 0;
 
 	rcu_read_lock();
 	grp = task_cgroup(task, subsys_id);
+	if (grp && grp->kn)
+		id = grp->kn->id;
 	rcu_read_unlock();
-	return grp->kn->id;
+	return id;
 #else
 	return 0;
 #endif
