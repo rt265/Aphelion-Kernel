@@ -30,6 +30,14 @@ inline unsigned int num_vip_in_cpu(int cpu)
 	return vrq->num_vip_tasks;
 }
 
+unsigned int sum_num_vip_in_cpu(int cpu)
+{
+	struct vip_rq *vrq = &per_cpu(vip_rq, cpu);
+
+	return vrq->num_vip_tasks;
+}
+EXPORT_SYMBOL_GPL(sum_num_vip_in_cpu);
+
 struct task_struct *vts_to_ts(struct vip_task_struct *vts)
 {
 	struct mtk_task *mts = container_of(vts, struct mtk_task, vip_task);

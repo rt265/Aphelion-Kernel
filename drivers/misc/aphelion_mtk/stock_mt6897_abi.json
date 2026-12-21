@@ -465,6 +465,26 @@
     },
     "name": "mali_kbase_mt6897_r44"
   },
+  "mtk_core_ctl": {
+    "all_exports_count": 21,
+    "consumed_exports": {},
+    "depends": [
+      "cpufreq_sugov_ext",
+      "scheduler",
+      "thermal_interface"
+    ],
+    "import_ns": [],
+    "kcfi": {
+      "delayed_work_timer_fn": "0000000091b4a83a",
+      "param_get_uint": "00000000c64c3dfc",
+      "seq_lseek": "00000000e61887de",
+      "seq_read": "00000000e866e2f4",
+      "single_release": "000000008f07ca55",
+      "trace_event_raw_init": "000000005f1beafd",
+      "trace_event_reg": "0000000090ff28b4"
+    },
+    "name": "mtk_core_ctl"
+  },
   "mtk_fpsgo": {
     "all_exports_count": 59,
     "consumed_exports": {

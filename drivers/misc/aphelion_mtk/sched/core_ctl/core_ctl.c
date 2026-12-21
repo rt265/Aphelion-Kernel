@@ -28,6 +28,7 @@
 #include <sched_sys_common.h>
 #include <thermal_interface.h>
 #include <eas/eas_plus.h>
+#include <eas/vip.h>
 #include "core_ctl.h"
 
 #define TAG "core_ctl"
@@ -727,35 +728,6 @@ int core_ctl_force_pause_cpu(unsigned int cpu, bool is_pause)
 unlock:
 	spin_unlock_irqrestore(&core_ctl_force_lock, flags);
 
-	if (is_pause){
-		if (ret < 0){
-			pr_info("[Core Pause] Pause request ret=%d, cpu=%d, paused=0x%lx, online=0x%lx, act=0x%lx\n",
-				ret, cpu, cpu_pause_mask->bits[0], cpu_online_mask->bits[0],
-				cpu_active_mask->bits[0]);
-		} else if (ret){
-			pr_info("[Core Pause] Already Pause: cpu=%d, paused=0x%lx, online=0x%lx, act=0x%lx\n",
-				cpu, cpu_pause_mask->bits[0], cpu_online_mask->bits[0],
-				cpu_active_mask->bits[0]);
-		} else {
-			pr_info("[Core Pause] Pause success: cpu=%d, paused=0x%lx, online=0x%lx, act=0x%lx\n",
-				cpu, cpu_pause_mask->bits[0], cpu_online_mask->bits[0],
-				cpu_active_mask->bits[0]);
-		}
-	} else {
-		if (ret < 0){
-			pr_info("[Core Pause] Resume request ret=%d, cpu=%d, paused=0x%lx, online=0x%lx, act=0x%lx\n",
-				ret, cpu, cpu_pause_mask->bits[0], cpu_online_mask->bits[0],
-				cpu_active_mask->bits[0]);
-		} else if (ret){
-			pr_info("[Core Pause] Already Resume: cpu=%d, paused=0x%lx, online=0x%lx, act=0x%lx\n",
-				cpu, cpu_pause_mask->bits[0], cpu_online_mask->bits[0],
-				cpu_active_mask->bits[0]);
-		} else {
-			pr_info("[Core Pause] Resume success: cpu=%d, paused=0x%lx, online=0x%lx, act=0x%lx\n",
-				cpu, cpu_pause_mask->bits[0], cpu_online_mask->bits[0],
-				cpu_active_mask->bits[0]);
-		}
-	}
 	cpu_hotplug_enable();
 	return ret;
 }
@@ -1111,7 +1083,11 @@ static void get_busy_cpus(void)
 		cluster = &cluster_state[cid];
 		for_each_cpu(i, &cluster->cpu_mask) {
 			c = &per_cpu(cpu_state, i);
-			if (c->is_busy && get_max_nr_running(i) > MAX_NR_RUNNING_THRESHOLD)
+			if (c->is_busy && (get_max_nr_running(i) > MAX_NR_RUNNING_THRESHOLD
+#if IS_ENABLED(CONFIG_MTK_SCHED_VIP_TASK)
+			    || sum_num_vip_in_cpu(i) > 0
+#endif
+			    ))
 				cpus++;
 		}
 		cluster->need_spread_cpus = cpus;
