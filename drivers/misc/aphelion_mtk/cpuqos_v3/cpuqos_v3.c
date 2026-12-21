@@ -151,9 +151,14 @@ static void cpuqos_v3_write_pd(int pd)
 
 static void cpuqos_v3_sync_task(struct task_struct *p)
 {
+	int pd;
+
 	if (!p)
 		return;
-	cpuqos_v3_write_pd(cpuqos_v3_resolve_pd(p));
+	preempt_disable();
+	pd = cpuqos_v3_resolve_pd(p);
+	cpuqos_v3_write_pd(pd);
+	preempt_enable();
 }
 
 static void cpuqos_v3_sync_current_mb(void *info)
@@ -173,7 +178,7 @@ static void cpuqos_v3_hook_attach(void *data, struct cgroup_subsys *ss,
 	struct cgroup_subsys_state *css;
 	struct task_struct *p;
 
-	if (!tset)
+	if (!tset || !ss || ss->id != cpu_cgrp_id)
 		return;
 
 	cgroup_taskset_for_each(p, css, tset) {
@@ -221,7 +226,8 @@ int set_group_pd(int group_id, int pd)
 
 	WRITE_ONCE(css_pd_map[css_id], new_pd);
 	smp_wmb();
-	smp_call_function(cpuqos_v3_sync_current_mb, NULL, 1);
+	cpuqos_v3_sync_task(current);
+	smp_call_function(cpuqos_v3_sync_current_mb, NULL, 0);
 	return 0;
 }
 EXPORT_SYMBOL_GPL(set_group_pd);
@@ -258,7 +264,8 @@ int set_task_pd(int pid, int pd)
 	WRITE_ONCE(ct->pd, new_pd);
 	WRITE_ONCE(ct->rank, new_rank);
 	smp_wmb();
-	smp_call_function(cpuqos_v3_sync_current_mb, p, 1);
+	cpuqos_v3_sync_task(current);
+	smp_call_function(cpuqos_v3_sync_current_mb, NULL, 0);
 
 	put_task_struct(p);
 	return 0;
@@ -291,7 +298,8 @@ int set_cpuqos_mode(int mode)
 		slbc_sram_write(CPUQOS_SLBC_MODE_OFFS, (u32)mode);
 
 	smp_wmb();
-	smp_call_function(cpuqos_v3_sync_current_mb, NULL, 1);
+	cpuqos_v3_sync_task(current);
+	smp_call_function(cpuqos_v3_sync_current_mb, NULL, 0);
 	return 0;
 }
 EXPORT_SYMBOL_GPL(set_cpuqos_mode);
@@ -403,7 +411,7 @@ static ssize_t cpuqos_trace_enable_show(struct kobject *kobj,
 static ssize_t resource_percentage_show(struct kobject *kobj,
 					struct kobj_attribute *attr, char *buf)
 {
-	int stat = slbc_sram_read(CPUQOS_SLBC_STAT_OFFS);
+	int stat = plat_enable ? slbc_sram_read(CPUQOS_SLBC_STAT_OFFS) : -ENODEV;
 
 	return scnprintf(buf, PAGE_SIZE, "mode=%d stat=0x%x\n",
 			 READ_ONCE(cpuqos_perf_mode), stat);
