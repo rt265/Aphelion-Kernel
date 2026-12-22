@@ -20,9 +20,9 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 
 > [!NOTE]
 >
-> This fork also uses/references features from Evans Mike's [Optimistic GKI Kernel](https://github.com/etnperlong/android_gki_kernel_6.1_optimistic), such as [Re-Kernel](https://github.com/Sakion-Team/Re-Kernel) and other optimizations. Thanks to the community 💖
+> This fork also adapts/references features from Evans Mike's [Optimistic GKI Kernel](https://github.com/etnperlong/android_gki_kernel_6.1_optimistic), such as [Re-Kernel](https://github.com/Sakion-Team/Re-Kernel) and other optimizations. Thanks to the community 💖
 >
-> As you can see, I use AI to develop this fork. It may not be stable. If you are concerned, just got for [Xeno761's original project](https://github.com/Xeno761/Aphelion-Kernel). I maintain this fork for personal use.
+> As you can see, I use AI to develop this fork. It may not be stable. If you are concerned, just go to [Xeno761's original project](https://github.com/Xeno761/Aphelion-Kernel). I maintain this fork for personal use.
 
 
 ## Build Information
@@ -107,6 +107,25 @@ For comprehensive architectural details, see [Documentation/features.md](Documen
 
 > [!WARNING]
 > Use this image ONLY with the matching TB373FU/TB375FC firmware and vendor-module setup. The bootloader must already be unlocked. Always keep a tested backup of your stock `boot.img` before flashing.
+
+### 0. Get boot.img
+
+If there's a release, it should upload a flashable `boot.img`. Download it and move to step 1.
+
+If you use CI version, but don't want a AnyKernel3 package, then:
+
+1. Prepare the original `boot.img` and `magiskboot` tool (You can get Linux version from [Uevo001/magiskboot-linux](https://github.com/Uevo001/magiskboot-linux)).
+2. Download `aphelion-kernel` of latest Success build.
+3. Unzip `aphelion-kernel.zip` in your machine, then copy `boot.img` and `magiskboot` (if you don't add it into PATH) into the unzipped dir.
+4. You should see a `Image` in the dir. then run:
+
+```sh
+./magiskboot unpack boot.img
+cp -f Image kernel
+./magiskboot repack boot.img
+```
+
+5. `magiskboot` would produce a `new-boot.img`. That's it!
 
 ### 1. Enter Fastbootd
 
