@@ -58,7 +58,7 @@
  */
 unsigned long huge_anon_orders_always __read_mostly;
 unsigned long huge_anon_orders_madvise __read_mostly;
-unsigned long huge_anon_orders_inherit __read_mostly;
+unsigned long huge_anon_orders_inherit __read_mostly = BIT(4); /* 64KB contpte inherit for games/ART heap */
 
 unsigned long transparent_hugepage_flags __read_mostly =
 #ifdef CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS
@@ -365,8 +365,13 @@ static ssize_t enabled_store(struct kobject *kobj,
 		clear_bit(TRANSPARENT_HUGEPAGE_FLAG, &transparent_hugepage_flags);
 		set_bit(TRANSPARENT_HUGEPAGE_REQ_MADV_FLAG, &transparent_hugepage_flags);
 	} else if (sysfs_streq(buf, "never")) {
+#ifdef CONFIG_TRANSPARENT_HUGEPAGE_MADVISE
+		clear_bit(TRANSPARENT_HUGEPAGE_FLAG, &transparent_hugepage_flags);
+		set_bit(TRANSPARENT_HUGEPAGE_REQ_MADV_FLAG, &transparent_hugepage_flags);
+#else
 		clear_bit(TRANSPARENT_HUGEPAGE_FLAG, &transparent_hugepage_flags);
 		clear_bit(TRANSPARENT_HUGEPAGE_REQ_MADV_FLAG, &transparent_hugepage_flags);
+#endif
 	} else
 		ret = -EINVAL;
 
