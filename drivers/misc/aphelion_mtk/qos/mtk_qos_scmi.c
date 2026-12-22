@@ -163,7 +163,12 @@ void qos_ipi_recv_init(struct mtk_qos *qos)
 		pr_info("QOS SSPM not ready, recv thread not start!\n");
 		return;
 	}
-	kthread_run(qos_ipi_recv_thread, NULL, "qos_ipi_recv");
+	{
+		struct task_struct *t = kthread_run(qos_ipi_recv_thread, NULL, "qos_ipi_recv");
+
+		if (IS_ERR(t))
+			pr_err("%s: failed to start qos_ipi_recv (%ld)\n", __func__, PTR_ERR(t));
+	}
 #endif
 }
 EXPORT_SYMBOL_GPL(qos_ipi_recv_init);

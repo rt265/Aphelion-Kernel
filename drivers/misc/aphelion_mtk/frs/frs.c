@@ -4,6 +4,7 @@
  */
 #include <net/genetlink.h>
 #include <linux/kobject.h>
+#include <linux/sysfs.h>
 #include <linux/netlink.h>
 #include <linux/socket.h>
 #include <linux/skbuff.h>
@@ -242,21 +243,13 @@ int eara_netlink_init(void)
 static ssize_t frs_pid_show(struct kobject *kobj,
 	struct kobj_attribute *attr, char *buf)
 {
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len, "%d\n", frs_pid);
-
-	return len;
+	return sysfs_emit(buf, "%d\n", frs_pid);
 }
 
 static ssize_t frs_nl_id_show(struct kobject *kobj,
 	struct kobj_attribute *attr, char *buf)
 {
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len, "%d\n", frs_nl_id);
-
-	return len;
+	return sysfs_emit(buf, "%d\n", frs_nl_id);
 }
 static struct kobj_attribute frs_nl_id_attr = __ATTR_RO(frs_nl_id);
 static struct kobj_attribute frs_pid_attr = __ATTR_RO(frs_pid);

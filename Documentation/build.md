@@ -107,9 +107,11 @@ The three passes are:
 
 1. **Pass 1:** Configure and build base `vmlinux.o` + `Module.symvers` with
    `CONFIG_APHELION_NATIVE_MODS=y` and an empty embedded-module directory.
-2. **Pass 2:** Build the 6 replacement modules out-of-tree against Pass 1 —
-   `cpufreq_sugov_ext`, `scheduler`, `ged`, `mali_kbase_mt6897_r44`,
-   `mtk_fpsgo`, `nt36532` — then audit each module against the stock Lenovo
+2. **Pass 2:** Build the 12 replacement modules out-of-tree against Pass 1 —
+   `cpufreq_sugov_ext`, `scheduler`, `mtk_core_ctl`, `touch_boost`,
+   `mtk_cm_mgr`, `mtk_cm_mgr_mt6897`, `mtk_qos`, `ged`,
+   `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `frs`, `nt36532` — then audit each
+   module against the stock Lenovo
    6.1.138 ABI manifest (`drivers/misc/aphelion_mtk/stock_mt6897_abi.json`)
    via `scripts/audit_native_mod.py`, strip debug info, sign with the
    configured `CONFIG_MODULE_SIG_KEY`/`certs/signing_key.x509`, and compress
@@ -173,7 +175,7 @@ It merges `arch/arm64/configs/aphelion_debug.config` (`CONFIG_KASAN=y`,
 `CONFIG_DEBUG_LOCK_ALLOC=y`, `CONFIG_KUNIT=y`, `CONFIG_KUNIT_TEST=y`) onto
 `aphelion_defconfig`, runs `olddefconfig`/`syncconfig`, asserts all resulting
 debug invariants (including `CONFIG_LOCKDEP=y`) and builds `Image` in the
-dedicated output directory. It does not embed the 6 MT6897 native modules,
+dedicated output directory. It does not embed MT6897 native modules,
 produce release artifacts, or replace `aphelion_defconfig`. Optional
 environment variables: `OUT` (default `out-debug`), `JOBS`, `DEFCONFIG`,
 `DEBUG_FRAGMENT`, `CC`, `LLVM_BIN`.

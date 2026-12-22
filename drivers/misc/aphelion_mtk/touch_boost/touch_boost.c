@@ -61,8 +61,6 @@ static struct boost ktchboost;
 static int policy_num;
 static int *opp_count;
 static unsigned int **opp_table;
-static int *_opp_cnt;
-static unsigned int **cpu_opp_tbl;
 static DEFINE_MUTEX(cpu_ctrl_lock);
 static struct _cpufreq freq_to_set[CLUSTER_MAX];
 struct freq_qos_request *freq_min_request;
@@ -360,9 +358,9 @@ void touch_boost(void)
 	enable_touch_boost_timer();
 
 	for (i = 0 ; i < policy_num ; i++) {
-		if (boost_opp_cluster[i] >= 0 && cpu_opp_tbl && opp_count &&
+		if (boost_opp_cluster[i] >= 0 && opp_table && opp_count &&
 		    boost_opp_cluster[i] < opp_count[i]) {
-			target_freq = cpu_opp_tbl[i][boost_opp_cluster[i]];
+			target_freq = opp_table[i][boost_opp_cluster[i]];
 			freq_to_set[i].min = target_freq;
 			if (!READ_ONCE(touch_boost_on) || last_boost_freq[i] != target_freq) {
 				_update_userlimit_cpufreq_min(i, target_freq);
@@ -383,8 +381,12 @@ static int ktchboost_thread(void *ptr)
 	my_tid = current->pid;
 
 	while (!kthread_should_stop()) {
-		while (!atomic_read(&ktchboost.event))
-			wait_event_interruptible(ktchboost.wq, atomic_read(&ktchboost.event));
+		wait_event_interruptible(ktchboost.wq,
+			atomic_read(&ktchboost.event) || kthread_should_stop());
+		if (kthread_should_stop())
+			break;
+		if (!atomic_read(&ktchboost.event))
+			continue;
 
 		atomic_dec(&ktchboost.event);
 		event = ktchboost.touch_event;
@@ -1054,10 +1056,22 @@ int cmp_uint(const void *a, const void *b)
 	return (y > x) - (y < x);
 }
 
-void cpu_policy_init(void)
+static void free_opp_info(int *counts, unsigned int **tables, int num)
+{
+	int i;
+
+	if (tables) {
+		for (i = 0; i < num; i++)
+			kfree(tables[i]);
+	}
+	kfree(tables);
+	kfree(counts);
+}
+
+static int cpu_policy_init(void)
 {
 	int cpu;
-	int num = 0, count;
+	int num = 0, count, ret;
 	struct cpufreq_policy *policy;
 	struct cpufreq_frequency_table *pos;
 
@@ -1075,20 +1089,14 @@ void cpu_policy_init(void)
 	}
 
 	policy_num = num;
-
-	if (policy_num == 0) {
-		pr_info("%s, no policy", __func__);
-		return;
-	}
+	if (!policy_num || policy_num > CLUSTER_MAX)
+		return -ENODEV;
 
 	opp_count = kcalloc(policy_num, sizeof(int), GFP_KERNEL);
 	opp_table = kcalloc(policy_num, sizeof(unsigned int *), GFP_KERNEL);
-	if (opp_count == NULL || opp_table == NULL) {
-		kfree(opp_count);
-		kfree(opp_table);
-		opp_count = NULL;
-		opp_table = NULL;
-		return;
+	if (!opp_count || !opp_table) {
+		ret = -ENOMEM;
+		goto err_free;
 	}
 
 	num = 0;
@@ -1103,13 +1111,24 @@ void cpu_policy_init(void)
 
 		/* calc opp count */
 		count = 0;
-		cpufreq_for_each_entry(pos, policy->freq_table) {
-			count++;
+		if (policy->freq_table) {
+			cpufreq_for_each_valid_entry(pos, policy->freq_table)
+				count++;
+		}
+		if (!count) {
+			cpufreq_cpu_put(policy);
+			ret = -ENODEV;
+			goto err_free;
 		}
 		opp_count[num] = count;
 		opp_table[num] = kcalloc(count, sizeof(unsigned int), GFP_KERNEL);
+		if (!opp_table[num]) {
+			cpufreq_cpu_put(policy);
+			ret = -ENOMEM;
+			goto err_free;
+		}
 		count = 0;
-		cpufreq_for_each_entry(pos, policy->freq_table) {
+		cpufreq_for_each_valid_entry(pos, policy->freq_table) {
 			opp_table[num][count] = pos->frequency;
 			count++;
 		}
@@ -1120,43 +1139,13 @@ void cpu_policy_init(void)
 		cpu = cpumask_last(policy->related_cpus);
 		cpufreq_cpu_put(policy);
 	}
-}
+	if (num == policy_num)
+		return 0;
 
-int get_cpu_opp_info(int **opp_cnt, unsigned int ***opp_tbl)
-{
-	int i, j;
-
-	if (policy_num <= 0)
-		return -EFAULT;
-
-	*opp_cnt = kcalloc(policy_num, sizeof(int), GFP_KERNEL);
-	*opp_tbl = kcalloc(policy_num, sizeof(unsigned int *), GFP_KERNEL);
-
-	if (*opp_cnt == NULL || *opp_tbl == NULL) {
-		kfree(*opp_cnt);
-		kfree(*opp_tbl);
-		*opp_cnt = NULL;
-		*opp_tbl = NULL;
-		return -ENOMEM;
-	}
-
-	for (i = 0; i < policy_num; i++) {
-		(*opp_cnt)[i] = opp_count[i];
-		(*opp_tbl)[i] = kcalloc(opp_count[i], sizeof(unsigned int), GFP_KERNEL);
-
-		for (j = 0; j < opp_count[i]; j++)
-			(*opp_tbl)[i][j] = opp_table[i][j];
-	}
-
-	return 0;
-}
-
-int get_cpu_topology(void)
-{
-	if (get_cpu_opp_info(&_opp_cnt, &cpu_opp_tbl) < 0)
-		return -EFAULT;
-
-	return 0;
+	ret = -ENODEV;
+err_free:
+	free_opp_info(opp_count, opp_table, policy_num);
+	return ret;
 }
 
 static int perfmgr_proc_open(struct inode *inode, struct file *file)
@@ -1185,9 +1174,8 @@ PROC_FOPS_RW(boost_down);
 
 static int __init touch_boost_init(void)
 {
-	int cpu_num = 0, num = 0, cpu = 0, i = 0, handle = 0, ret = 0;
-	struct proc_dir_entry *parent = NULL;
-	struct proc_dir_entry *lt_dir = NULL;
+	int num = 0, cpu, i, ret;
+	struct proc_dir_entry *touch_boost_dir;
 	struct cpufreq_policy *policy;
 	struct pentry {
 		const char *name;
@@ -1211,114 +1199,118 @@ static int __init touch_boost_init(void)
 		PROC_ENTRY(boost_down),
 	};
 
-	lt_dir = proc_mkdir("touch_boost", parent);
-	for (i = 0; i < ARRAY_SIZE(entries); i++) {
-		if (!proc_create(entries[i].name, 0644, lt_dir, entries[i].fops)) {
-			pr_info("%s(), lt_dir%s failed\n", __func__, entries[i].name);
-			ret = -EINVAL;
-			return ret;
-		}
+	ret = cpu_policy_init();
+	if (ret)
+		return ret;
+
+	freq_min_request = kcalloc(policy_num, sizeof(*freq_min_request), GFP_KERNEL);
+	freq_max_request = kcalloc(policy_num, sizeof(*freq_max_request), GFP_KERNEL);
+	if (!freq_min_request || !freq_max_request) {
+		ret = -ENOMEM;
+		goto err_free;
 	}
 
-	wq = create_singlethread_workqueue("mt_usrtch__work");
+	for_each_possible_cpu(cpu) {
+		if (num >= policy_num)
+			break;
+		policy = cpufreq_cpu_get(cpu);
+		if (!policy)
+			continue;
+
+		freq_to_set[num].max = opp_table[num][0];
+		boost_opp_cluster[num] = -1;
+		ret = freq_qos_add_request(&policy->constraints,
+					   &freq_min_request[num], FREQ_QOS_MIN, 0);
+		if (ret >= 0)
+			ret = freq_qos_add_request(&policy->constraints,
+						   &freq_max_request[num], FREQ_QOS_MAX,
+						   opp_table[num][0]);
+		cpu = cpumask_last(policy->related_cpus);
+		cpufreq_cpu_put(policy);
+		if (ret < 0)
+			goto err_qos;
+		num++;
+	}
+	if (num != policy_num) {
+		ret = -ENODEV;
+		goto err_qos;
+	}
+
+	wq = alloc_ordered_workqueue("mt_usrtch__work", 0);
 	if (!wq) {
-		pr_debug("work create fail\n");
-		return -ENOMEM;
+		ret = -ENOMEM;
+		goto err_qos;
+	}
+
+	touch_boost_cache = kmem_cache_create("touch_boost_cache",
+					     sizeof(struct k_list), 0, 0, NULL);
+	if (!touch_boost_cache) {
+		ret = -ENOMEM;
+		goto err_wq;
 	}
 
 	hrtimer_init(&hrt1, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	hrt1.function = &mt_touch_timeout;
-
 	spin_lock_init(&ktchboost.touch_lock);
 	init_waitqueue_head(&ktchboost.wq);
 	atomic_set(&ktchboost.event, 0);
 
-	handle = input_register_handler(&dbs_input_handler);
+	/* Keep callbacks from starting the threads until init succeeds. */
+	ktchboost.thread = kthread_create(ktchboost_thread, &ktchboost, "touch_boost");
+	if (IS_ERR(ktchboost.thread)) {
+		ret = PTR_ERR(ktchboost.thread);
+		goto err_cache;
+	}
+	ktchboost.thread_interrupt = kthread_create(ktchboost_interrupt_thread,
+						    &ktchboost, "touch_boost_interrupt");
+	if (IS_ERR(ktchboost.thread_interrupt)) {
+		ret = PTR_ERR(ktchboost.thread_interrupt);
+		goto err_thread;
+	}
 
-	for_each_possible_cpu(cpu) {
-		policy = cpufreq_cpu_get(cpu);
-
-		if (policy) {
-			pr_info("%s, policy[%d]: first:%d, min:%d, max:%d",
-				__func__, cpu_num, cpu, policy->min, policy->max);
-
-			cpu_num++;
-			cpu = cpumask_last(policy->related_cpus);
-			cpufreq_cpu_put(policy);
+	touch_boost_dir = proc_mkdir("touch_boost", NULL);
+	if (!touch_boost_dir) {
+		ret = -ENOMEM;
+		goto err_interrupt;
+	}
+	for (i = 0; i < ARRAY_SIZE(entries); i++) {
+		if (!proc_create(entries[i].name, 0644, touch_boost_dir, entries[i].fops)) {
+			ret = -ENOMEM;
+			goto err_proc;
 		}
 	}
-	policy_num = cpu_num;
-	pr_info("%s, cpu_num:%d\n", __func__, policy_num);
-	if (policy_num == 0) {
-		pr_info("%s, no cpu policy (policy_num=%d)\n", __func__, policy_num);
-		return 0;
-	}
+	ret = input_register_handler(&dbs_input_handler);
+	if (ret)
+		goto err_proc;
 
-	cpu_policy_init();
-
-	if (get_cpu_topology() < 0) {
-		kvfree(opp_count);
-		kvfree(opp_table);
-		return -EFAULT;
-	}
-
-	for (i = 0; i < CLUSTER_MAX; i++)
-		freq_to_set[i].min = 0;
-
-	for (i = 0; i < policy_num; i++) {
-		freq_to_set[i].max = cpu_opp_tbl[i][0];
-		boost_opp_cluster[i] = -1;
-	}
-
-	freq_min_request = kcalloc(policy_num, sizeof(struct freq_qos_request), GFP_KERNEL);
-	freq_max_request = kcalloc(policy_num, sizeof(struct freq_qos_request), GFP_KERNEL);
-	if (freq_min_request == NULL || freq_max_request == NULL)
-		return 0;
-
-	num = 0;
-	for_each_possible_cpu(cpu) {
-		if (num >= policy_num)
-			break;
-
-		policy = cpufreq_cpu_get(cpu);
-
-		if (!policy)
-			continue;
-
-		freq_qos_add_request(&policy->constraints,
-			&(freq_min_request[num]),
-			FREQ_QOS_MIN,
-			0);
-		freq_qos_add_request(&policy->constraints,
-			&(freq_max_request[num]),
-			FREQ_QOS_MAX,
-			cpu_opp_tbl[num][0]);
-
-		num++;
-		cpu = cpumask_last(policy->related_cpus);
-		cpufreq_cpu_put(policy);
-	}
-
-	touch_boost_cache = kmem_cache_create("touch_boost_cache",
-			sizeof(struct k_list),
-			0,
-			0,
-			NULL);
-
-	ktchboost.thread = (struct task_struct *)kthread_run(ktchboost_thread,
-			&ktchboost, "touch_boost");
-	if (IS_ERR(ktchboost.thread))
-		return -EINVAL;
-
-	ktchboost.thread_interrupt = (struct task_struct *)kthread_run(ktchboost_interrupt_thread,
-			&ktchboost, "touch_boost_interrupt");
-	if (IS_ERR(ktchboost.thread_interrupt))
-		return -EINVAL;
-
-	touch_boost_get_cmd_fp = touch_boost_get_cmd;
 	fpsgo_callback_registered = 0;
-
+	touch_boost_get_cmd_fp = touch_boost_get_cmd;
+	wake_up_process(ktchboost.thread);
+	wake_up_process(ktchboost.thread_interrupt);
 	return 0;
+
+err_proc:
+	proc_remove(touch_boost_dir);
+err_interrupt:
+	kthread_stop(ktchboost.thread_interrupt);
+err_thread:
+	kthread_stop(ktchboost.thread);
+err_cache:
+	kmem_cache_destroy(touch_boost_cache);
+err_wq:
+	destroy_workqueue(wq);
+err_qos:
+	for (i = 0; i < policy_num; i++) {
+		if (freq_qos_request_active(&freq_max_request[i]))
+			freq_qos_remove_request(&freq_max_request[i]);
+		if (freq_qos_request_active(&freq_min_request[i]))
+			freq_qos_remove_request(&freq_min_request[i]);
+	}
+err_free:
+	kfree(freq_max_request);
+	kfree(freq_min_request);
+	free_opp_info(opp_count, opp_table, policy_num);
+	return ret;
 }
 
 static void __exit touch_boost_exit(void)

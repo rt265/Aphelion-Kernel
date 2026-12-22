@@ -214,7 +214,7 @@ export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 
 ### Build Commands
 
-Run the 3-pass native build script to produce `Image` with all 6 source-built MT6897 modules embedded:
+Run the 3-pass native build script to produce `Image` with all 12 source-built MT6897 modules embedded:
 
 ```bash
 export ARCH=arm64
@@ -224,7 +224,7 @@ export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$(git log -1 --format=%ct)" '+%a %
 OUT=out scripts/build_aphelion_native.sh --target Image
 ```
 
-Or build only the standalone kernel `Image` (does not embed the 6 MT6897 modules):
+Or build only the standalone kernel `Image` (no embedded MT6897 modules):
 
 ```bash
 make ARCH=arm64 LLVM=1 O=out aphelion_defconfig

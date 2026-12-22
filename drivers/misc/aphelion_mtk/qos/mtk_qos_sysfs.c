@@ -12,7 +12,7 @@
 static ssize_t qos_bound_enable_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
-	return sprintf(buf, "%d\n", is_qos_bound_enabled());
+	return sysfs_emit(buf, "%d\n", is_qos_bound_enabled());
 }
 static ssize_t qos_bound_enable_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
@@ -31,7 +31,7 @@ static DEVICE_ATTR_RW(qos_bound_enable);
 static ssize_t qos_bound_stress_enable_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
-	return sprintf(buf, "%d\n", is_qos_bound_stress_enabled());
+	return sysfs_emit(buf, "%d\n", is_qos_bound_stress_enabled());
 }
 static ssize_t qos_bound_stress_enable_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
@@ -50,7 +50,7 @@ static DEVICE_ATTR_RW(qos_bound_stress_enable);
 static ssize_t qos_bound_log_enable_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
-	return sprintf(buf, "%d\n", is_qos_bound_log_enabled());
+	return sysfs_emit(buf, "%d\n", is_qos_bound_log_enabled());
 }
 static ssize_t qos_bound_log_enable_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
@@ -72,7 +72,7 @@ static ssize_t qos_bound_status_show(struct device *dev,
 	unsigned int qos_bound_count = get_qos_bound_count();
 	unsigned int *qos_bound_buf = get_qos_bound_buf();
 
-	return sprintf(buf, "count: %d, free: %d, cong: %d, full: %d\n",
+	return sysfs_emit(buf, "count: %d, free: %d, cong: %d, full: %d\n",
 			qos_bound_count, qos_bound_buf[0],
 			qos_bound_buf[1], qos_bound_buf[2]);
 }

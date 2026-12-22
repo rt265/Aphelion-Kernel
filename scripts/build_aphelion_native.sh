@@ -10,7 +10,7 @@
 #
 # Pass 1: Build base vmlinux + Module.symvers with CONFIG_APHELION_NATIVE_MODS=y
 #         and CONFIG_APHELION_NATIVE_MODS_DIR="" (empty table).
-# Pass 2: Compile the 15 source-built MT6897 modules out-of-tree against Pass 1,
+# Pass 2: Compile the selected MT6897 modules out-of-tree against Pass 1,
 #         audit against stock Lenovo 6.1.138 ABI (kCFI + consumed exports + import_ns),
 #         strip debug info, sign with the kernel build key, and zstd-19 compress.
 # Pass 3: Re-link vmlinux + Image (and optional Image.gz) with
@@ -46,7 +46,8 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,scheduler,ged,mali_kbase_mt6897_r44,mtk_fpsgo,nt36532"
+TARGETS="cpufreq_sugov_ext,scheduler,mtk_core_ctl,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
+IFS=, read -r -a NATIVE_TARGETS <<< "${TARGETS}"
 
 # Prefer explicit LLVM_BIN or locally installed Neutron Clang if clang is not already in PATH
 if [[ -z "${LLVM_BIN:-}" ]] && ! command -v clang >/dev/null 2>&1 && [[ -x "${HOME}/toolchains/neutron-clang/bin/clang" ]]; then
@@ -114,10 +115,10 @@ if [[ -n "${THINLTO_CACHE_DIR:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Pass 2: build 15 MT6897 replacement modules in dependency order
+# Pass 2: build the selected MT6897 replacement modules in dependency order
 # ---------------------------------------------------------------------------
 p2_start=$(date +%s)
-echo ">>> [Pass 2] Building 15 MT6897 native modules..."
+echo ">>> [Pass 2] Building ${#NATIVE_TARGETS[@]} MT6897 native modules..."
 rm -rf "${STAGE_DIR}" "${SYMVERS_DIR}"
 mkdir -p "${STAGE_DIR}" "${SYMVERS_DIR}"
 
@@ -155,7 +156,7 @@ build_and_stage() {
 	cp -a "${mdir}" "${bdir}"
 
 	# Stock Android GKI 6.1 builds vendor modules with CONFIG_INIT_STACK_ALL_ZERO=y
-	# (-ftrivial-auto-var-init=zero). Enforce the same zero-init for all 6 out-of-tree
+	# (-ftrivial-auto-var-init=zero). Enforce the same zero-init for all out-of-tree
 	# MTK/Novatek modules even when aphelion_defconfig sets CONFIG_INIT_STACK_NONE=y.
 	"${MAKE_COMMON[@]}" \
 		M="${bdir}" \
@@ -376,6 +377,13 @@ build_and_stage frs "${MTK_SRC}/frs" "${SYMVERS_DIR}/cumulative.symvers" \
 # 6. nt36532.ko (hardened Novatek NT36532 touchscreen driver from driver/)
 build_and_stage nt36532 "${SRCTREE}/driver" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI=m
+
+for modname in "${NATIVE_TARGETS[@]}"; do
+	if [[ ! -s "${STAGE_DIR}/${modname}.ko.zst" ]]; then
+		echo "ERROR: expected staged module ${modname}.ko.zst is missing or empty" >&2
+		exit 1
+	fi
+done
 
 echo ">>> Staged native modules summary:"
 ls -lh "${STAGE_DIR}"/*.ko.zst

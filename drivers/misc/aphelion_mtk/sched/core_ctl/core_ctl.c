@@ -603,9 +603,8 @@ int core_ctl_set_boost(bool boost)
 				cluster->boost = 0;
 				changed = !cluster->boost;
 			} else {
-				/* FIXME: change to continue ? */
 				ret = -EINVAL;
-				break;
+				continue;
 			}
 		}
 	}

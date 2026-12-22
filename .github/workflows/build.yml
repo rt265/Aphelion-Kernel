@@ -9,7 +9,7 @@ on:
         default: ""
         type: string
       mode:
-        description: "Build mode: flashable (unified kernel + 6 native modules + AnyKernel3 ZIP) or image_only"
+        description: "Build mode: flashable (unified kernel + 12 native modules + AnyKernel3 ZIP) or image_only"
         required: true
         default: "flashable"
         type: choice
@@ -315,7 +315,7 @@ jobs:
             echo "configure_seconds=$(( $(date +%s) - start ))"
           } | tee -a ci-out/logs/build-info.txt
 
-      - name: Build Aphelion Kernel and 6 MT6897 Native Modules (unified)
+      - name: Build Aphelion Kernel and MT6897 Native Modules (unified)
         id: build_unified
         run: |
           set -euo pipefail
@@ -409,7 +409,7 @@ jobs:
             echo "- Duration: **${duration}s**"
             echo ""
             if [ -f ci-out/logs/build.log ]; then
-              echo "### MT6897 Native Modules (6/6 embedded)"
+              echo "### MT6897 Native Modules"
               echo '```'
               grep -E '^(=== AUDIT:|MISSING_CONSUMED_EXPORTS:|missing_import_ns|kCFI shared=|     staged |Image = )' ci-out/logs/build.log || true
               echo '```'
