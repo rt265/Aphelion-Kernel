@@ -55,6 +55,8 @@ int dsu_pwr_swpm_init(void)
 	if (sram_res) {
 		l3ctl_sram_base_addr = ioremap(sram_res->start,
 				resource_size(sram_res));
+		if (!l3ctl_sram_base_addr)
+			return -EIO;
 	} else {
 		pr_info("%s can't get cpuqos_v3 resource\n", __func__);
 		return -EINVAL;
@@ -78,6 +80,8 @@ int dsu_pwr_swpm_init(void)
 	if (sram_res) {
 		wlc_sram_base_addr = ioremap(sram_res->start,
 				resource_size(sram_res));
+		if (!wlc_sram_base_addr)
+			return -EIO;
 	} else {
 		pr_info("%s can't get wl_info resource\n", __func__);
 		return -EINVAL;
@@ -99,10 +103,12 @@ int dsu_pwr_swpm_init(void)
 
 	sram_res = platform_get_resource(pdev_temp, IORESOURCE_MEM, 0);
 
-	if (sram_res)
+	if (sram_res) {
 		clkg_sram_base_addr = ioremap(sram_res->start,
 				resource_size(sram_res));
-	else {
+		if (!clkg_sram_base_addr)
+			return -EIO;
+	} else {
 		pr_info("%s can't get cpuhvfs resource\n", __func__);
 		return -ENODEV;
 	}
@@ -112,29 +118,30 @@ int dsu_pwr_swpm_init(void)
 
 unsigned int get_pelt_dsu_bw(void)
 {
-	unsigned int pelt_dsu_bw;
+	if (!l3ctl_sram_base_addr)
+		return 0;
 
-	pelt_dsu_bw = ioread32(l3ctl_sram_base_addr+PELT_DSU_BW_OFFSET);
-
-	return pelt_dsu_bw;
+	return ioread32(l3ctl_sram_base_addr + PELT_DSU_BW_OFFSET);
 }
 EXPORT_SYMBOL_GPL(get_pelt_dsu_bw);
 
 unsigned int get_pelt_emi_bw(void)
 {
-	unsigned int pelt_emi_bw;
+	if (!l3ctl_sram_base_addr)
+		return 0;
 
-	pelt_emi_bw = ioread32(l3ctl_sram_base_addr+PELT_EMI_BW_OFFSET);
-
-	return pelt_emi_bw;
+	return ioread32(l3ctl_sram_base_addr + PELT_EMI_BW_OFFSET);
 }
 EXPORT_SYMBOL_GPL(get_pelt_emi_bw);
 
 /* write pelt weight and pelt sum */
 void update_pelt_data(unsigned int pelt_weight, unsigned int pelt_sum)
 {
-	iowrite32(pelt_sum, l3ctl_sram_base_addr+PELT_SUM_OFFSET);
-	iowrite32(pelt_weight, l3ctl_sram_base_addr+PELT_WET_OFFSET);
+	if (!l3ctl_sram_base_addr)
+		return;
+
+	iowrite32(pelt_sum, l3ctl_sram_base_addr + PELT_SUM_OFFSET);
+	iowrite32(pelt_weight, l3ctl_sram_base_addr + PELT_WET_OFFSET);
 }
 EXPORT_SYMBOL_GPL(update_pelt_data);
 
@@ -143,6 +150,9 @@ unsigned int get_wl(unsigned int wl_idx)
 {
 	unsigned int wl_type;
 	unsigned int offset;
+
+	if (!wlc_sram_base_addr)
+		return 0;
 
 	wl_type = ioread32(wlc_sram_base_addr);
 	offset = wl_idx * 0x8;

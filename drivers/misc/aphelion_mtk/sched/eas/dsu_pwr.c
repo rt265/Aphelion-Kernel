@@ -98,6 +98,9 @@ unsigned int dsu_lkg_pwr(int wl_type, struct dsu_info *p)
 	void __iomem *clkg_sram_base_addr;
 
 	clkg_sram_base_addr = get_clkg_sram_base_addr();
+	if (!clkg_sram_base_addr)
+		return 0;
+
 	temperature = p->temp;
 	type = DSU_LKG;
 	/* freq to opp for calculating offset */

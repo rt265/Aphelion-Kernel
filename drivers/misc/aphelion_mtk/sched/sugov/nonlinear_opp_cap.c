@@ -123,11 +123,18 @@ struct cpufreq_mtk {
 static struct cpu_dsu_freq_state freq_state;
 void init_eas_dsu_ctrl(void)
 {
-	freq_state.is_eas_dsu_support = true;
-	freq_state.is_eas_dsu_ctrl = true;
 	freq_state.pd_count = pd_count;
 	freq_state.cpu_freq = kcalloc(pd_count, sizeof(unsigned int), GFP_KERNEL);
 	freq_state.dsu_freq_vote = kcalloc(pd_count, sizeof(unsigned int), GFP_KERNEL);
+	if (!freq_state.cpu_freq || !freq_state.dsu_freq_vote) {
+		kfree(freq_state.cpu_freq);
+		kfree(freq_state.dsu_freq_vote);
+		freq_state.cpu_freq = NULL;
+		freq_state.dsu_freq_vote = NULL;
+		return;
+	}
+	freq_state.is_eas_dsu_support = true;
+	freq_state.is_eas_dsu_ctrl = true;
 	pr_info("eas_dsu_sup.=%d\n", freq_state.is_eas_dsu_support);
 }
 

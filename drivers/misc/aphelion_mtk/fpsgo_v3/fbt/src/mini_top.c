@@ -410,12 +410,10 @@ static int __minitop_has_heavy(struct minitop_rec *mr, int *heavy)
 
 	mr->life++;
 
-	/* TODO: overflow check */
-	/* Since unit of @ratio is %, multiply numerator by 100 */
-	ratio = (runtime - mr->init_runtime) * 100;
-	/* 32 ms * slot size */
-	ratio >>= (25 + __warmup_order);
-	mr->ratio = div_u64(ratio, mr->life);
+	/* Convert runtime to percent of a 32 ms * slot size window. */
+	ratio = mul_u64_u32_shr(runtime - mr->init_runtime, 100,
+				25 + __warmup_order);
+	mr->ratio = mr->life ? div_u64(ratio, mr->life) : 0;
 
 	minitop_trace(" %5d %3llu%% %12llu->%12llu life-%d debnc-%d",
 		      mr->tid, mr->ratio, mr->init_runtime, runtime,

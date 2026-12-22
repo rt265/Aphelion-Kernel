@@ -206,19 +206,19 @@ int dcs_set_core_mask(unsigned int core_mask, unsigned int core_num)
 	}
 
 	if (g_fix_core_num > 0)
-		ged_dvfs_set_gpu_core_mask_fp(g_fix_core_mask);
+		ret = ged_dvfs_set_gpu_core_mask_fp(g_fix_core_mask);
 	else
-		ged_dvfs_set_gpu_core_mask_fp(core_mask);
+		ret = ged_dvfs_set_gpu_core_mask_fp(core_mask);
+
+	if (ret) {
+		GED_LOGE("Failed to set core_mask: 0x%X, core_num: %u", core_mask, core_num);
+		goto done_unlock;
+	}
 
 	g_setting_dirty = g_dcs_stress;
 	g_cur_core_num = core_num;
 	trace_GPU_DVFS__Policy__DCS(g_max_core_num, g_cur_core_num, g_fix_core_num);
 	trace_GPU_DVFS__Policy__DCS__Detail(core_mask);
-	/* TODO: set return error */
-	if (ret) {
-		GED_LOGE("Failed to set core_mask: 0x%X, core_num: %u", core_mask, core_num);
-		goto done_unlock;
-	}
 
 done_unlock:
 	mutex_unlock(&g_DCS_lock);
