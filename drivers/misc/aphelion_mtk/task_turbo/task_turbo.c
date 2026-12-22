@@ -257,13 +257,13 @@ static void probe_android_rvh_set_user_nice(void *ignore, struct task_struct *p,
 	p_turbo = is_turbo_task(p);
 	if (p_turbo && !task_restore_nice(*nice)) {
 		*nice = rlimit_to_nice(task_rlimit(p, RLIMIT_NICE));
-		if (unlikely(*nice > MAX_NICE)) {
-			pr_warn("%s: pid=%d RLIMIT_NICE=%ld is not set\n",
+		if (unlikely(*nice < MIN_NICE || *nice > MAX_NICE)) {
+			pr_warn("%s: pid=%d RLIMIT_NICE=%ld out of range\n",
 				TAG, p->pid, *nice);
-			*nice = turbo_data->nice_backup;
+			*nice = clamp_t(long, turbo_data->nice_backup, MIN_NICE, MAX_NICE);
 		}
 	} else
-		*nice = turbo_data->nice_backup;
+		*nice = clamp_t(long, turbo_data->nice_backup, MIN_NICE, MAX_NICE);
 
 	trace_sched_set_user_nice(p, *nice, p_turbo);
 }
@@ -328,6 +328,7 @@ static void probe_android_vh_binder_set_priority(void *ignore, struct binder_tra
 		return;
 	if (!TT_HOOK_ON(10))
 		return;
+
 	if (binder_start_turbo_inherit(t->from ?
 			t->from->task : NULL, task)) {
 		t->android_vendor_data1 = (u64)task;
@@ -344,11 +345,12 @@ static void probe_android_vh_binder_restore_priority(void *ignore,
 	if (in_reply_to) {
 		inherit_task = get_inherit_task(in_reply_to);
 		if (cur && cur == inherit_task) {
-			binder_stop_turbo_inherit(cur);
 			in_reply_to->android_vendor_data1 = 0;
+			binder_stop_turbo_inherit(cur);
 		}
-	} else
+	} else if (cur) {
 		binder_stop_turbo_inherit(cur);
+	}
 }
 
 static void probe_android_vh_alter_futex_plist_add(void *ignore, struct plist_node *q_list,
@@ -642,15 +644,20 @@ static void rwsem_stop_turbo_inherit(struct rw_semaphore *sem)
 {
 	unsigned long flags;
 	struct task_struct *inherit_task;
+	bool need_stop = false;
 
 	raw_spin_lock_irqsave(&sem->wait_lock, flags);
 	inherit_task = get_inherit_task(sem);
 	if (inherit_task == current) {
-		stop_turbo_inherit(current, RWSEM_INHERIT);
 		sem->android_vendor_data1 = 0;
-		trace_turbo_inherit_end(current);
+		need_stop = true;
 	}
 	raw_spin_unlock_irqrestore(&sem->wait_lock, flags);
+
+	if (need_stop) {
+		stop_turbo_inherit(current, RWSEM_INHERIT);
+		trace_turbo_inherit_end(current);
+	}
 }
 
 static void rwsem_list_add(struct task_struct *task,
@@ -682,28 +689,26 @@ static void rwsem_list_add(struct task_struct *task,
 
 static void rwsem_start_turbo_inherit(struct rw_semaphore *sem)
 {
-	bool should_inherit;
 	struct task_struct *owner, *inherited_owner;
-	struct task_turbo_t *turbo_data;
 
 	if (!sub_feat_enable(SUB_FEAT_LOCK))
 		return;
 
+	if (!should_set_inherit_turbo(current))
+		return;
+
+	/*
+	 * Called with sem->wait_lock held from kernel/locking/rwsem.c.
+	 * Do not call set_user_nice(owner, ...) here: owner is not refcounted
+	 * and acquiring owner->pi_lock/rq->__lock under sem->wait_lock risks
+	 * both use-after-free and lock-order inversion deadlocks.
+	 */
+	rcu_read_lock();
 	owner = rwsem_owner(sem);
-	should_inherit = should_set_inherit_turbo(current);
-	if (should_inherit) {
-		inherited_owner = get_inherit_task(sem);
-		turbo_data = get_task_turbo_t(current);
-		if (owner && !is_rwsem_reader_owned(sem) &&
-		    !is_turbo_task(owner) &&
-		    !inherited_owner) {
-			start_turbo_inherit(owner,
-					    RWSEM_INHERIT,
-					    turbo_data->inherit_cnt);
-			sem->android_vendor_data1 = (u64)owner;
-			trace_turbo_inherit_start(current, owner);
-		}
-	}
+	inherited_owner = get_inherit_task(sem);
+	if (owner && !is_rwsem_reader_owned(sem) && !inherited_owner)
+		trace_turbo_inherit_start(current, owner);
+	rcu_read_unlock();
 }
 
 static bool start_turbo_inherit(struct task_struct *task,
@@ -954,6 +959,7 @@ static int set_task_turbo_feats(const char *buf,
 {
 	int ret, i;
 	unsigned int val;
+	pid_t to_unset[TURBO_PID_COUNT] = {0};
 
 	ret = kstrtouint(buf, 0, &val);
 	if (ret)
@@ -966,17 +972,21 @@ static int set_task_turbo_feats(const char *buf,
 	else
 		ret = -EINVAL;
 
-	/* if disable turbo, remove all turbo tasks */
-	/* spin_lock(&TURBO_SPIN_LOCK); */
+	/* if disable turbo, snapshot and clear all turbo tasks */
 	if (val == 0) {
 		for (i = 0; i < TURBO_PID_COUNT; i++) {
-			if (turbo_pid[i]) {
-				unset_turbo_task(turbo_pid[i]);
-				turbo_pid[i] = 0;
-			}
+			to_unset[i] = turbo_pid[i];
+			turbo_pid[i] = 0;
 		}
 	}
 	spin_unlock(&TURBO_SPIN_LOCK);
+
+	if (val == 0) {
+		for (i = 0; i < TURBO_PID_COUNT; i++) {
+			if (to_unset[i])
+				unset_turbo_task(to_unset[i]);
+		}
+	}
 
 	if (!ret)
 		pr_info("%s: task_turbo_feats is change to %d successfully",
@@ -1156,16 +1166,20 @@ done:
 static void add_turbo_list(struct task_struct *p)
 {
 	struct task_turbo_t *turbo_data;
+	bool added = false;
 
 	spin_lock(&TURBO_SPIN_LOCK);
 	if (add_turbo_list_locked(p->pid)) {
 		turbo_data = get_task_turbo_t(p);
 		turbo_data->turbo = TURBO_ENABLE;
-		/* TODO: scheduler tuninng */
+		added = true;
+	}
+	spin_unlock(&TURBO_SPIN_LOCK);
+
+	if (added) {
 		set_scheduler_tuning(p);
 		trace_turbo_set(p);
 	}
-	spin_unlock(&TURBO_SPIN_LOCK);
 }
 
 /*
@@ -1191,9 +1205,10 @@ static void remove_turbo_list(struct task_struct *p)
 	turbo_data = get_task_turbo_t(p);
 	remove_turbo_list_locked(p->pid);
 	turbo_data->turbo = TURBO_DISABLE;
+	spin_unlock(&TURBO_SPIN_LOCK);
+
 	unset_scheduler_tuning(p);
 	trace_turbo_set(p);
-	spin_unlock(&TURBO_SPIN_LOCK);
 }
 
 static void probe_android_vh_cgroup_set_task(void *ignore, int ret, struct task_struct *p)
@@ -1254,7 +1269,8 @@ int hmp_compare(void *priv, const struct list_head *a,
 	fillin_cluster(&ca, list_entry(a, struct hmp_domain, hmp_domains));
 	fillin_cluster(&cb, list_entry(b, struct hmp_domain, hmp_domains));
 
-	return (ca.cpu_perf > cb.cpu_perf) ? -1 : 1;
+	return (ca.cpu_perf > cb.cpu_perf) ? -1 :
+	       (ca.cpu_perf < cb.cpu_perf) ? 1 : 0;
 }
 
 void init_hmp_domains(void)
