@@ -911,28 +911,28 @@ static int detach_if_pending(struct timer_list *timer, struct timer_base *base,
 
 static inline struct timer_base *get_timer_cpu_base(u32 tflags, u32 cpu)
 {
-	int index = BASE_STD;
+	struct timer_base *base = per_cpu_ptr(&timer_bases[BASE_STD], cpu);
 
 	/*
 	 * If the timer is deferrable and NO_HZ_COMMON is set then we need
 	 * to use the deferrable base.
 	 */
 	if (IS_ENABLED(CONFIG_NO_HZ_COMMON) && (tflags & TIMER_DEFERRABLE))
-		index = BASE_DEF;
-	return per_cpu_ptr(&timer_bases[index], cpu);
+		base = per_cpu_ptr(&timer_bases[BASE_DEF], cpu);
+	return base;
 }
 
 static inline struct timer_base *get_timer_this_cpu_base(u32 tflags)
 {
-	int index = BASE_STD;
+	struct timer_base *base = this_cpu_ptr(&timer_bases[BASE_STD]);
 
 	/*
 	 * If the timer is deferrable and NO_HZ_COMMON is set then we need
 	 * to use the deferrable base.
 	 */
 	if (IS_ENABLED(CONFIG_NO_HZ_COMMON) && (tflags & TIMER_DEFERRABLE))
-		index = BASE_DEF;
-	return this_cpu_ptr(&timer_bases[index]);
+		base = this_cpu_ptr(&timer_bases[BASE_DEF]);
+	return base;
 }
 
 static inline struct timer_base *get_timer_base(u32 tflags)
