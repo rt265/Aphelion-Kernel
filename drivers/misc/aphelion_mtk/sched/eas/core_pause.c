@@ -257,9 +257,13 @@ int pause_cpus(struct cpumask *cpus)
 		cpumask_set_cpu(cpu, cpu_pause_mask);
 	}
 
-	raw_spin_lock_irqsave(&drain_pending_lock, flags);
-	cpumask_or(&drain_data.cpus_to_drain, &drain_data.cpus_to_drain, cpus);
-	raw_spin_unlock_irqrestore(&drain_pending_lock, flags);
+	{
+		unsigned long drain_flags;
+
+		raw_spin_lock_irqsave(&drain_pending_lock, drain_flags);
+		cpumask_or(&drain_data.cpus_to_drain, &drain_data.cpus_to_drain, cpus);
+		raw_spin_unlock_irqrestore(&drain_pending_lock, drain_flags);
+	}
 
 	if (!IS_ERR(pause_drain_thread))
 		wake_up_process(pause_drain_thread);
