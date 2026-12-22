@@ -158,11 +158,14 @@ static void probe_android_rvh_prepare_prio_fork(void *ignore, struct task_struct
 
 	init_turbo_attr(p);
 	if (unlikely(is_turbo_task(current))) {
+		int backup;
+
 		turbo_data = get_task_turbo_t(current);
+		backup = clamp_t(int, turbo_data->nice_backup, MIN_NICE, MAX_NICE);
 		if (task_has_dl_policy(p) || task_has_rt_policy(p))
-			p->static_prio = NICE_TO_PRIO(turbo_data->nice_backup);
+			p->static_prio = NICE_TO_PRIO(backup);
 		else {
-			p->static_prio = NICE_TO_PRIO(turbo_data->nice_backup);
+			p->static_prio = NICE_TO_PRIO(backup);
 			p->prio = p->normal_prio = p->static_prio;
 			set_load_weight(p, false);
 		}
@@ -1020,13 +1023,13 @@ static int add_turbo_list_by_pid(pid_t pid)
 		return retval;
 
 	spin_lock(&TURBO_SPIN_LOCK);
-	if (!add_turbo_list_locked(pid))
-		goto unlock;
-
-	retval = set_turbo_task(pid, TURBO_ENABLE);
-unlock:
+	if (!add_turbo_list_locked(pid)) {
+		spin_unlock(&TURBO_SPIN_LOCK);
+		return retval;
+	}
 	spin_unlock(&TURBO_SPIN_LOCK);
-	return retval;
+
+	return set_turbo_task(pid, TURBO_ENABLE);
 }
 
 static pid_t turbo_pid_param;
@@ -1065,9 +1068,9 @@ static int unset_turbo_list_by_pid(pid_t pid)
 
 	spin_lock(&TURBO_SPIN_LOCK);
 	remove_turbo_list_locked(pid);
-	retval = unset_turbo_task(pid);
 	spin_unlock(&TURBO_SPIN_LOCK);
-	return retval;
+
+	return unset_turbo_task(pid);
 }
 
 static pid_t unset_turbo_pid_param;
@@ -1243,7 +1246,7 @@ static inline void fillin_cluster(struct cluster_info *cinfo,
 		struct hmp_domain *hmpd)
 {
 	int cpu;
-	unsigned long cpu_perf;
+	unsigned long cpu_perf = 0;
 
 	cinfo->hmpd = hmpd;
 	cinfo->cpu = cpumask_any(&cinfo->hmpd->possible_cpus);
