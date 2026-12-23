@@ -853,7 +853,7 @@ int get_over_thres_stats(char *buf, int buf_size)
 	for_each_possible_cpu(cpu) {
 		cpu_over_thres = &per_cpu(cpu_over_thres_state, cpu);
 
-		len += snprintf(buf+len, buf_size-len,
+		len += scnprintf(buf + len, buf_size - len,
 			"cpu=%d capacity=%lu dn_thres=%d up_thres=%d\n",
 			cpu, cpu_rq(cpu)->cpu_capacity_orig,
 			cpu_over_thres->dn_thres,
@@ -863,7 +863,7 @@ int get_over_thres_stats(char *buf, int buf_size)
 	for_each_possible_cpu(cpu) {
 		cpu_over_thres = &per_cpu(cpu_over_thres_state, cpu);
 
-		len += snprintf(buf+len, buf_size-len,
+		len += scnprintf(buf + len, buf_size - len,
 			"cpu=%d nr_over_dn_thres=%d nr_over_up_thres=%d\n",
 			cpu, cpu_over_thres->nr_over_dn_thres,
 			cpu_over_thres->nr_over_up_thres);
@@ -879,13 +879,13 @@ static ssize_t show_over_util(struct kobject *kobj,
 	unsigned int max_len = 4096;
 
 	for (i = 0; i < OVER_THRES_SIZE; i++) {
-		len += snprintf(buf+len,
-			max_len-len, "over_util threshold[%u]=%d max=100\n",
+		len += scnprintf(buf + len,
+			max_len - len, "over_util threshold[%u]=%d max=100\n",
 				i, over_thres[i]);
 	}
 	len += get_over_thres_stats(buf+len, max_len-len);
 	/* show maximum task_utils */
-	len += snprintf(buf+len, max_len-len,
+	len += scnprintf(buf + len, max_len - len,
 			"maximum task_utils = %d\n", global_task_util);
 	return len;
 }

@@ -608,7 +608,7 @@ static ssize_t show_sched_core_pause_info(struct kobject *kobj,
 	unsigned int len = 0;
 	unsigned int max_len = 4096;
 
-	len += snprintf(buf+len, max_len-len,
+	len += scnprintf(buf + len, max_len - len,
 			"cpu_pause_mask=0x%lx\n",
 			__cpu_pause_mask.bits[0]);
 

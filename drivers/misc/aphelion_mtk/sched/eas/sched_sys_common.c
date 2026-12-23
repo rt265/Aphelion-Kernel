@@ -90,9 +90,9 @@ static ssize_t show_sched_target_margin(struct kobject *kobj,
 	int pd_count = 3, i;
 
 	for (i = 0; i < pd_count; i++)
-		len += snprintf(buf+len, max_len-len,
+		len += scnprintf(buf + len, max_len - len,
 			"C%d=%d low:C%d=%d ", i, get_target_margin(i), i, get_target_margin_low(i));
-	len += snprintf(buf + len, max_len-len, "\n");
+	len += scnprintf(buf + len, max_len - len, "\n");
 	return len;
 }
 
@@ -105,9 +105,9 @@ static ssize_t show_sched_turn_point_freq(struct kobject *kobj,
 	int pd_count = 3, i;
 
 	for (i = 0; i < pd_count; i++)
-		len += snprintf(buf+len, max_len-len,
+		len += scnprintf(buf + len, max_len - len,
 			"C%d=%lu ", i, get_turn_point_freq(i));
-	len += snprintf(buf + len, max_len-len, "\n");
+	len += scnprintf(buf + len, max_len - len, "\n");
 	return len;
 }
 
@@ -166,7 +166,7 @@ struct kobj_attribute *attr, char *buf)
 	unsigned int len = 0;
 	unsigned int max_len = 4096;
 
-	len += snprintf(buf+len, max_len-len,
+	len += scnprintf(buf + len, max_len - len,
 			"%d\n", sysctl_util_est);
 
 	return len;
@@ -217,7 +217,7 @@ struct kobj_attribute *attr, char *buf)
 	unsigned int len = 0;
 	unsigned int max_len = 4096;
 
-	len += snprintf(buf+len, max_len-len,
+	len += scnprintf(buf + len, max_len - len,
 			"%d\n", fake_cpuinfo_max_freq_cpu);
 
 	return len;
