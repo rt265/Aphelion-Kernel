@@ -248,6 +248,14 @@ build_and_stage cpuqos_v3 "${MTK_SRC}/cpuqos_v3" "${SYMVERS_DIR}/cumulative.symv
 	SCHED_SRC="${MTK_SRC}/sched" \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_CPUQOS_V3_MODULE=1"
 
+# 2c-2. cpufreq_bouncing.ko (standalone clean-room anti-bounce limiter)
+build_and_stage cpufreq_bouncing "${MTK_SRC}/cpufreq_bouncing" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_CPUFREQ_BOUNCING=m
+
+# 2c-3. powerhal_cpu_ctrl.ko (clean-room ADPF + freq_qos + DSU sport mode bridge)
+build_and_stage powerhal_cpu_ctrl "${MTK_SRC}/powerhal_cpu_ctrl" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_POWERHAL_CPU_CTRL=m
+
 # 2. scheduler.ko (depends on cpufreq_sugov_ext, cpuqos_v3)
 build_and_stage scheduler "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_SCHEDULER=m \
@@ -286,14 +294,6 @@ build_and_stage mtk_core_ctl "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symve
 build_and_stage task_turbo "${MTK_SRC}/task_turbo" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_TASK_TURBO=m \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_TASK_TURBO_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1"
-
-# 2c-2. cpufreq_bouncing.ko (standalone clean-room anti-bounce limiter)
-build_and_stage cpufreq_bouncing "${MTK_SRC}/cpufreq_bouncing" "${SYMVERS_DIR}/cumulative.symvers" \
-	CONFIG_MTK_CPUFREQ_BOUNCING=m
-
-# 2c-3. powerhal_cpu_ctrl.ko (clean-room ADPF + freq_qos + DSU sport mode bridge)
-build_and_stage powerhal_cpu_ctrl "${MTK_SRC}/powerhal_cpu_ctrl" "${SYMVERS_DIR}/cumulative.symvers" \
-	CONFIG_MTK_POWERHAL_CPU_CTRL=m
 
 # 2d. touch_boost.ko (depends on scheduler, powerhal_cpu_ctrl, mtk_perf_ioctl, mtk_ioctl_touch_boost)
 build_and_stage touch_boost "${MTK_SRC}/touch_boost" "${SYMVERS_DIR}/cumulative.symvers" \
