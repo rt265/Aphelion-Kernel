@@ -106,6 +106,12 @@ static DEFINE_SPINLOCK(TURBO_SPIN_LOCK);
 static pid_t turbo_pid[TURBO_PID_COUNT] = {0};
 static unsigned int task_turbo_feats;
 
+/* Bitmask enabling individual vendor hooks for live isolation (default 0 = passthrough). */
+static unsigned int hook_mask;
+module_param(hook_mask, uint, 0644);
+MODULE_PARM_DESC(hook_mask, "bitmask of active task_turbo vendor hooks (0..0xffff)");
+#define TT_HOOK_ON(bit) (READ_ONCE(hook_mask) & (1U << (bit)))
+
 static bool is_turbo_task(struct task_struct *p);
 static void set_load_weight(struct task_struct *p, bool update_load);
 static void rwsem_stop_turbo_inherit(struct rw_semaphore *sem);
@@ -147,6 +153,8 @@ static inline unsigned long _task_util_est(struct task_struct *p);
 static void probe_android_rvh_prepare_prio_fork(void *ignore, struct task_struct *p)
 {
 	struct task_turbo_t *turbo_data;
+	if (!TT_HOOK_ON(0))
+		return;
 
 	init_turbo_attr(p);
 	if (unlikely(is_turbo_task(current))) {
@@ -166,6 +174,8 @@ static void probe_android_rvh_finish_prio_fork(void *ignore, struct task_struct 
 {
 	if (!dl_prio(p->prio) && !rt_prio(p->prio)) {
 		struct task_turbo_t *turbo_data;
+	if (!TT_HOOK_ON(1))
+		return;
 
 		turbo_data = get_task_turbo_t(p);
 		/* prio and backup should be aligned */
@@ -179,6 +189,8 @@ static void probe_android_rvh_rtmutex_prepare_setprio(void *ignore, struct task_
 	int queued, running;
 	struct rq_flags rf;
 	struct rq *rq;
+	if (!TT_HOOK_ON(2))
+		return;
 
 	/* if rt boost, recover prio with backup */
 	if (unlikely(is_turbo_task(p))) {
@@ -223,6 +235,11 @@ static void probe_android_rvh_set_user_nice(void *ignore, struct task_struct *p,
 {
 	struct task_turbo_t *turbo_data;
 	bool p_turbo;
+	if (!TT_HOOK_ON(3)) {
+		if (allowed)
+			*allowed = (*nice >= MIN_NICE && *nice <= MAX_NICE);
+		return;
+	}
 
 	if ((*nice < MIN_NICE || *nice > MAX_NICE) && !task_turbo_nice(*nice)) {
 		*allowed = false;
@@ -253,6 +270,8 @@ static void probe_android_rvh_set_user_nice(void *ignore, struct task_struct *p,
 static void probe_android_rvh_setscheduler(void *ignore, struct task_struct *p)
 {
 	struct task_turbo_t *turbo_data;
+	if (!TT_HOOK_ON(4))
+		return;
 
 	if (!dl_prio(p->prio) && !rt_prio(p->prio)) {
 		turbo_data = get_task_turbo_t(p);
@@ -262,11 +281,15 @@ static void probe_android_rvh_setscheduler(void *ignore, struct task_struct *p)
 
 static void probe_android_vh_rwsem_write_finished(void *ignore, struct rw_semaphore *sem)
 {
+	if (!TT_HOOK_ON(5))
+		return;
 	rwsem_stop_turbo_inherit(sem);
 }
 
 static void probe_android_vh_rwsem_init(void *ignore, struct rw_semaphore *sem)
 {
+	if (!TT_HOOK_ON(6))
+		return;
 	sem->android_vendor_data1 = 0;
 }
 
@@ -274,23 +297,36 @@ static void probe_android_vh_alter_rwsem_list_add(void *ignore, struct rwsem_wai
 							struct rw_semaphore *sem,
 							bool *already_on_list)
 {
+	if (!TT_HOOK_ON(7)) {
+		if (already_on_list)
+			*already_on_list = false;
+		return;
+	}
 	rwsem_list_add(waiter->task, &waiter->list, &sem->wait_list);
 	*already_on_list = true;
 }
 
 static void probe_android_vh_rwsem_wake(void *ignore, struct rw_semaphore *sem)
 {
+	if (!TT_HOOK_ON(8))
+		return;
 	rwsem_start_turbo_inherit(sem);
 }
 
 static void probe_android_vh_binder_transaction_init(void *ignore, struct binder_transaction *t)
 {
+	if (!TT_HOOK_ON(9))
+		return;
 	t->android_vendor_data1 = 0;
 }
 
 static void probe_android_vh_binder_set_priority(void *ignore, struct binder_transaction *t,
 							struct task_struct *task)
 {
+	if (!t || !task)
+		return;
+	if (!TT_HOOK_ON(10))
+		return;
 	if (binder_start_turbo_inherit(t->from ?
 			t->from->task : NULL, task)) {
 		t->android_vendor_data1 = (u64)task;
@@ -301,6 +337,8 @@ static void probe_android_vh_binder_restore_priority(void *ignore,
 		struct binder_transaction *in_reply_to, struct task_struct *cur)
 {
 	struct task_struct *inherit_task;
+	if (!TT_HOOK_ON(11))
+		return;
 
 	if (in_reply_to) {
 		inherit_task = get_inherit_task(in_reply_to);
@@ -321,6 +359,11 @@ static void probe_android_vh_alter_futex_plist_add(void *ignore, struct plist_no
 	int prev_pid = 0;
 	bool prev_turbo = 1;
 	bool this_turbo;
+	if (!TT_HOOK_ON(12)) {
+		if (already_on_hb)
+			*already_on_hb = false;
+		return;
+	}
 
 	if (!sub_feat_enable(SUB_FEAT_LOCK) ||
 	    !is_turbo_task(current)) {
@@ -349,6 +392,8 @@ static void probe_android_rvh_select_task_rq_fair(void *ignore, struct task_stru
 							int wake_flags, int *target_cpu)
 {
 	int turbo_cpu = select_turbo_cpu(p);
+	if (!TT_HOOK_ON(13))
+		return;
 
 	if (turbo_cpu >= 0)
 		*target_cpu = turbo_cpu;
@@ -1150,6 +1195,8 @@ static void remove_turbo_list(struct task_struct *p)
 static void probe_android_vh_cgroup_set_task(void *ignore, int ret, struct task_struct *p)
 {
 	struct task_turbo_t *turbo_data;
+	if (!TT_HOOK_ON(14))
+		return;
 
 	if (ret)
 		return;
@@ -1167,6 +1214,8 @@ static void probe_android_vh_cgroup_set_task(void *ignore, int ret, struct task_
 
 static void probe_android_vh_syscall_prctl_finished(void *ignore, int option, struct task_struct *p)
 {
+	if (!TT_HOOK_ON(15))
+		return;
 	if (option == PR_SET_NAME)
 		sys_set_turbo_task(p);
 }

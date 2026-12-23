@@ -29,7 +29,7 @@ on:
       - aphelion-public
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: aphelion-build-${{ github.ref }}-${{ inputs.mode || 'flashable' }}
@@ -438,6 +438,28 @@ jobs:
           path: ci-out/artifacts/anykernel3/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish direct flashable ZIP to rolling prerelease
+        if: ${{ success() && inputs.mode == 'flashable' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ZIP_FILE="$(find ci-out/artifacts/anykernel3 -maxdepth 1 -name '*.zip' | head -n 1)"
+          if [[ -z "${ZIP_FILE}" ]]; then
+            echo "No flashable ZIP found" >&2
+            exit 1
+          fi
+          TAG="nightly-${GITHUB_REF_NAME//\//-}"
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" \
+              --prerelease \
+              --target "${GITHUB_SHA}" \
+              --title "Aphelion Nightly (${GITHUB_REF_NAME})" \
+              --notes "Automated direct flashable AnyKernel3 ZIP (no double-zip)."
+          fi
+          gh release upload "${TAG}" "${ZIP_FILE}" --clobber
+          echo "Direct download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "${ZIP_FILE}")" >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload raw kernel Image
         if: ${{ success() }}

@@ -12,12 +12,14 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/slab.h>
 
 #include <gpufreq_v2.h>
 
 static DEFINE_MUTEX(g_wrapper_lock);
 static struct gpufreq_platform_fp *g_platform_fp;
 static struct gpuppm_platform_fp *g_gpuppm_fp;
+static struct gpufreq_shared_status *g_shared_status;
 
 /* Commit deduplication state & telemetry */
 static bool g_dedup_enable = true;
@@ -58,7 +60,11 @@ static inline void reset_commit_cache_locked(void)
 void gpufreq_register_gpufreq_fp(struct gpufreq_platform_fp *platform_fp)
 {
 	mutex_lock(&g_wrapper_lock);
+	if (!g_shared_status)
+		g_shared_status = kzalloc(sizeof(*g_shared_status), GFP_KERNEL);
 	g_platform_fp = platform_fp;
+	if (g_platform_fp && g_platform_fp->set_shared_status && g_shared_status)
+		g_platform_fp->set_shared_status(g_shared_status);
 	reset_commit_cache_locked();
 	mutex_unlock(&g_wrapper_lock);
 
@@ -75,7 +81,11 @@ EXPORT_SYMBOL_GPL(gpufreq_register_gpufreq_fp);
 void gpufreq_register_gpuppm_fp(struct gpuppm_platform_fp *platform_fp)
 {
 	mutex_lock(&g_wrapper_lock);
+	if (!g_shared_status)
+		g_shared_status = kzalloc(sizeof(*g_shared_status), GFP_KERNEL);
 	g_gpuppm_fp = platform_fp;
+	if (g_gpuppm_fp && g_gpuppm_fp->set_shared_status && g_shared_status)
+		g_gpuppm_fp->set_shared_status(g_shared_status);
 	reset_commit_cache_locked();
 	mutex_unlock(&g_wrapper_lock);
 }
@@ -149,7 +159,13 @@ EXPORT_SYMBOL_GPL(gpufreq_get_shader_present);
 
 unsigned int gpufreq_get_segment_id(void)
 {
-	return 0;
+	unsigned int ret = 0;
+
+	mutex_lock(&g_wrapper_lock);
+	if (g_shared_status)
+		ret = g_shared_status->segment_id;
+	mutex_unlock(&g_wrapper_lock);
+	return ret;
 }
 EXPORT_SYMBOL_GPL(gpufreq_get_segment_id);
 
@@ -382,11 +398,15 @@ EXPORT_SYMBOL_GPL(gpufreq_get_dynamic_power);
 
 int gpufreq_get_cur_temperature(void)
 {
+	int ret = 0;
+
 	mutex_lock(&g_wrapper_lock);
 	if (g_platform_fp && g_platform_fp->update_temperature)
 		g_platform_fp->update_temperature();
+	if (g_shared_status)
+		ret = g_shared_status->temperature;
 	mutex_unlock(&g_wrapper_lock);
-	return 0;
+	return ret;
 }
 EXPORT_SYMBOL_GPL(gpufreq_get_cur_temperature);
 
@@ -581,8 +601,19 @@ EXPORT_SYMBOL_GPL(gpufreq_hardstop_dump_slog);
 
 const struct gpufreq_opp_info *gpufreq_get_working_table(enum gpufreq_target target)
 {
-	(void)target;
-	return NULL;
+	const struct gpufreq_opp_info *tbl = NULL;
+
+	mutex_lock(&g_wrapper_lock);
+	if (g_shared_status) {
+		if (target == TARGET_STACK ||
+		    (target == TARGET_DEFAULT && g_shared_status->dual_buck &&
+		     g_shared_status->opp_num_stack > 0))
+			tbl = g_shared_status->working_table_stack;
+		else
+			tbl = g_shared_status->working_table_gpu;
+	}
+	mutex_unlock(&g_wrapper_lock);
+	return tbl;
 }
 EXPORT_SYMBOL_GPL(gpufreq_get_working_table);
 
@@ -602,6 +633,10 @@ EXPORT_SYMBOL_GPL(gpufreq_set_mfgsys_config);
 
 static int __init mtk_gpufreq_wrapper_init(void)
 {
+	g_shared_status = kzalloc(sizeof(*g_shared_status), GFP_KERNEL);
+	if (!g_shared_status)
+		return -ENOMEM;
+
 	pr_info("[GPU/FREQ] clean-room wrapper initialized (dedup=%d)\n", g_dedup_enable);
 	return 0;
 }
@@ -611,6 +646,8 @@ static void __exit mtk_gpufreq_wrapper_exit(void)
 	mutex_lock(&g_wrapper_lock);
 	g_platform_fp = NULL;
 	g_gpuppm_fp = NULL;
+	kfree(g_shared_status);
+	g_shared_status = NULL;
 	mutex_unlock(&g_wrapper_lock);
 }
 
