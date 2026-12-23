@@ -328,14 +328,14 @@ int rekernel_netlink_start(void)
 		pr_err("create /proc/rekernel failed!\n");
 	else {
 		char buff[32];
-		sprintf(buff, "%d", netlink_unit);
+		snprintf(buff, sizeof(buff), "%d", netlink_unit);
 		rekernel_unit_entry = proc_create(buff,
 			0644, rekernel_dir, &rekernel_unit_fops);
 		if (!rekernel_unit_entry) {
 			pr_err("create rekernel unit failed!\n");
 		} else {
 			char versionBuffer[32];
-			sprintf(versionBuffer, "%s", "version");
+			snprintf(versionBuffer, sizeof(versionBuffer), "%s", "version");
 			rekernel_version_entry = proc_create(versionBuffer,
 				0644, rekernel_dir, &rekernel_version_fops);
 		}
