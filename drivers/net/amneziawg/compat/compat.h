@@ -1223,11 +1223,8 @@ static inline void dst_cache_reset_now(struct dst_cache *dst_cache)
 #define genl_info_dump(cb) genl_dumpit_info(cb)
 #endif
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 84) && \
-	!(LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 312) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)) && \
-	!(LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 274) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0)) && \
-	!(LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 215) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 11, 0)) && \
-	!(LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 154) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0))
+/* Android 6.1 GKI trees may still lack the renamed timer teardown APIs. */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0) && !defined(ISRHEL9)
 #define timer_delete_sync(timer) del_timer_sync(timer)
 #endif
 
@@ -1288,12 +1285,9 @@ static inline void dev_sw_netstats_rx_add(struct net_device *dev, unsigned int l
 }
 #endif
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 91) && !defined(ISUBUNTU2004) && !defined(ISUBUNTU2204) && !defined(ISRHEL9)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0) && !defined(ISRHEL9)
 #include <linux/timer.h>
-static inline int timer_delete(struct timer_list *timer)
-{
-	return del_timer(timer);
-}
+#define timer_delete(timer) del_timer(timer)
 #endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 16, 0)
