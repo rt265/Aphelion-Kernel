@@ -198,8 +198,8 @@ local builds, run it manually against `out/` before packaging or releasing.
 Pinned read-only baselines in `android/`:
 
 - `android/kmi_baseline_v1.9.0-nightly.symvers` — `vmlinux.symvers` baseline
-  for `6.1.195-aphelion-v1.9.0-nightly+` (15,875 symbols; SHA-256
-  `c518b26adb83f93fe6e7d91f806e44e9252cfc457747e9858537ab31dacb64f2`).
+  for `6.1.195-aphelion-v1.9.0-nightly+` (16,366 symbols; SHA-256
+  `90257ec5499c8566210f9b99ba51f84928a44ca0b4d6bfefc31dfaf7f8ea67c8`).
 - `android/kmi_baseline_v1.9.0-nightly.vermagic` — vermagic line
   (`6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64`;
   SHA-256 `0f53532d45c696d383f990babe5aa1ffdd1d4ef944e388e0b18eaaa33a65b330`).
@@ -214,7 +214,7 @@ CI invokes `scripts/validate_kmi.py` with `--baseline`,
 `--image`. It enforces:
 
 1. Every baseline exported symbol and CRC matches the new `vmlinux.symvers`
-   (including `module_layout`; baseline CRC `0x0b5e71d7`).
+   (including `module_layout`; baseline CRC `0x5dea4f79`).
 2. All KMI symbols are present in the build's exports. With
    `--allow-deferred-module-symbols` (the 3-pass build does not build in-tree
    modules), `arc4_crypt`, `arc4_setkey` and `hci_cmd_sync_status` are
