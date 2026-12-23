@@ -9,7 +9,7 @@ on:
         default: ""
         type: string
       mode:
-        description: "Build mode: flashable (unified kernel + 12 native modules + AnyKernel3 ZIP) or image_only"
+        description: "Build mode: flashable (unified kernel + embedded native modules + AnyKernel3 ZIP) or image_only"
         required: true
         default: "flashable"
         type: choice

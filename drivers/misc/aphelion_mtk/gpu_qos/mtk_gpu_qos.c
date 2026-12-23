@@ -292,8 +292,8 @@ void MTKGPUQoS_setup(struct v1_data *v1, phys_addr_t phyaddr, size_t size)
 	}
 
 	mgq_dir = proc_mkdir("mgq", NULL);
-	if (mgq_dir)
-		proc_create("job_status", 0664, mgq_dir, &mgq_proc_fops);
+	if (mgq_dir && !proc_create("job_status", 0664, mgq_dir, &mgq_proc_fops))
+		pr_warn("%s: failed to create /proc/mgq/job_status\n", __func__);
 
 	g_setupfw.phyaddr = phyaddr;
 	g_setupfw.size = size;

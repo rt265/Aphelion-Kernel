@@ -517,10 +517,13 @@ static int platform_cpuqos_v3_probe(struct platform_device *pdev)
 	}
 
 	res = platform_get_resource(res_pdev, IORESOURCE_MEM, 0);
-	if (res)
+	if (res) {
 		ram_base = ioremap(res->start, resource_size(res));
-	else
+		if (!ram_base)
+			pr_err("%s: failed to ioremap cpuqos_v3 resource\n", __func__);
+	} else {
 		pr_info("%s can't get cpuqos_v3 resource\n", __func__);
+	}
 
 	put_device(&res_pdev->dev);
 	return 0;

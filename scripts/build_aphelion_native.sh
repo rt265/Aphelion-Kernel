@@ -46,7 +46,8 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,scheduler,mtk_core_ctl,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
+TARGETS="cpufreq_sugov_ext,cpuqos_v3,scheduler,mtk_core_ctl,touch_boost,\
+mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
 IFS=, read -r -a NATIVE_TARGETS <<< "${TARGETS}"
 
 # Prefer explicit LLVM_BIN or locally installed Neutron Clang if clang is not already in PATH

@@ -214,7 +214,7 @@ export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 
 ### Build Commands
 
-Run the 3-pass native build script to produce `Image` with all 12 source-built MT6897 modules embedded:
+Run the 3-pass native build script to produce `Image` with 14 source-built MT6897 modules embedded. This includes `cpuqos_v3` and `mtk_gpu_qos`; `task_turbo` remains a stock vendor module.
 
 ```bash
 export ARCH=arm64
