@@ -933,9 +933,11 @@ static int set_turbo_task(int pid, int val)
 
 	rcu_read_lock();
 	p = find_task_by_vpid(pid);
+	if (p != NULL)
+		get_task_struct(p);
+	rcu_read_unlock();
 
 	if (p != NULL) {
-		get_task_struct(p);
 		turbo_data = get_task_turbo_t(p);
 		turbo_data->turbo = val;
 		/*TODO: scheduler tuning */
@@ -945,9 +947,9 @@ static int set_turbo_task(int pid, int val)
 			unset_scheduler_tuning(p);
 		trace_turbo_set(p);
 		put_task_struct(p);
-	} else
+	} else {
 		retval = -ESRCH;
-	rcu_read_unlock();
+	}
 
 	return retval;
 }
@@ -963,6 +965,9 @@ static int set_task_turbo_feats(const char *buf,
 	int ret, i;
 	unsigned int val;
 	pid_t to_unset[TURBO_PID_COUNT] = {0};
+
+	if (!READ_ONCE(hook_mask))
+		return 0;
 
 	ret = kstrtouint(buf, 0, &val);
 	if (ret)
@@ -1039,6 +1044,9 @@ static int set_turbo_task_param(const char *buf,
 	int retval = 0;
 	pid_t pid;
 
+	if (!READ_ONCE(hook_mask))
+		return 0;
+
 	retval = kstrtouint(buf, 0, &pid);
 
 	if (!retval)
@@ -1079,6 +1087,9 @@ static int unset_turbo_task_param(const char *buf,
 {
 	int retval = 0;
 	pid_t pid;
+
+	if (!READ_ONCE(hook_mask))
+		return 0;
 
 	retval = kstrtouint(buf, 0, &pid);
 
