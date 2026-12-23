@@ -46,8 +46,8 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,cpuqos_v3,scheduler,mtk_core_ctl,touch_boost,\
-mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,frs,nt36532"
+TARGETS="cpufreq_sugov_ext,cpufreq_bouncing,cpuqos_v3,scheduler,mtk_core_ctl,powerhal_cpu_ctrl,touch_boost,\
+mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,fpsgo,frs,nt36532"
 IFS=, read -r -a NATIVE_TARGETS <<< "${TARGETS}"
 
 # Prefer explicit LLVM_BIN or locally installed Neutron Clang if clang is not already in PATH
@@ -287,6 +287,14 @@ build_and_stage task_turbo "${MTK_SRC}/task_turbo" "${SYMVERS_DIR}/cumulative.sy
 	CONFIG_MTK_TASK_TURBO=m \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_TASK_TURBO_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1"
 
+# 2c-2. cpufreq_bouncing.ko (standalone clean-room anti-bounce limiter)
+build_and_stage cpufreq_bouncing "${MTK_SRC}/cpufreq_bouncing" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_CPUFREQ_BOUNCING=m
+
+# 2c-3. powerhal_cpu_ctrl.ko (clean-room ADPF + freq_qos + DSU sport mode bridge)
+build_and_stage powerhal_cpu_ctrl "${MTK_SRC}/powerhal_cpu_ctrl" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_POWERHAL_CPU_CTRL=m
+
 # 2d. touch_boost.ko (depends on scheduler, powerhal_cpu_ctrl, mtk_perf_ioctl, mtk_ioctl_touch_boost)
 build_and_stage touch_boost "${MTK_SRC}/touch_boost" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_TOUCH_BOOST=m \
@@ -371,6 +379,10 @@ build_and_stage mtk_fpsgo "${MTK_SRC}/fpsgo_v3" "${SYMVERS_DIR}/cumulative.symve
 	CONFIG_MTK_CM_MGR=m \
 	CONFIG_MTK_DVFSRC=m \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_NONLINEAR_FREQ_CTL=1 -DCONFIG_DEVICE_MODULES_DRM_MEDIATEK_MODULE=1 -DCONFIG_MTK_CM_MGR_MODULE=1 -DCONFIG_MTK_DVFSRC_MODULE=1 -DCONFIG_MTK_CORE_CTL_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1 -DCONFIG_MTK_FPSGO_V3_MODULE=1 -DCONFIG_MTK_GEARLESS_SUPPORT=1 -DCONFIG_MTK_GPU_COMMON_DVFS_SUPPORT=1 -DCONFIG_MTK_GPU_SUPPORT_MODULE=1 -DCONFIG_MTK_OPP_CAP_INFO=1 -DCONFIG_MTK_OPP_MIN=1 -DCONFIG_MTK_SCHEDULER_MODULE=1 -DCONFIG_MTK_SCHED_FAST_LOAD_TRACKING=1 -DCONFIG_MTK_SCHED_GROUP_AWARE=1 -DCONFIG_MTK_SCHED_VIP_TASK=1 -DCONFIG_MTK_THERMAL_INTERFACE_MODULE=1"
+
+# 5a. fpsgo.ko (clean-room leaf plugin attaching to native mtk_fpsgo)
+build_and_stage fpsgo "${MTK_SRC}/fpsgo" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_FPSGO_LEAF=m
 
 # 5b. frs.ko (depends on mtk_fpsgo)
 build_and_stage frs "${MTK_SRC}/frs" "${SYMVERS_DIR}/cumulative.symvers" \

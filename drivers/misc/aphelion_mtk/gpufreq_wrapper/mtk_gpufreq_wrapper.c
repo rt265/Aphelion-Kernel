@@ -59,14 +59,22 @@ static inline void reset_commit_cache_locked(void)
 
 void gpufreq_register_gpufreq_fp(struct gpufreq_platform_fp *platform_fp)
 {
+	struct gpufreq_shared_status *shared;
+	void (*set_cb)(struct gpufreq_shared_status *) = NULL;
+
 	mutex_lock(&g_wrapper_lock);
 	if (!g_shared_status)
 		g_shared_status = kzalloc(sizeof(*g_shared_status), GFP_KERNEL);
 	g_platform_fp = platform_fp;
-	if (g_platform_fp && g_platform_fp->set_shared_status && g_shared_status)
-		g_platform_fp->set_shared_status(g_shared_status);
+	shared = g_shared_status;
+	if (platform_fp)
+		set_cb = platform_fp->set_shared_status;
 	reset_commit_cache_locked();
 	mutex_unlock(&g_wrapper_lock);
+
+	/* Never hold g_wrapper_lock across vendor callbacks (prevents reentry deadlock). */
+	if (set_cb && shared)
+		set_cb(shared);
 
 	/* Wire mtk_gpu_hal callbacks when present */
 	if (platform_fp) {
@@ -80,14 +88,22 @@ EXPORT_SYMBOL_GPL(gpufreq_register_gpufreq_fp);
 
 void gpufreq_register_gpuppm_fp(struct gpuppm_platform_fp *platform_fp)
 {
+	struct gpufreq_shared_status *shared;
+	void (*set_cb)(struct gpufreq_shared_status *) = NULL;
+
 	mutex_lock(&g_wrapper_lock);
 	if (!g_shared_status)
 		g_shared_status = kzalloc(sizeof(*g_shared_status), GFP_KERNEL);
 	g_gpuppm_fp = platform_fp;
-	if (g_gpuppm_fp && g_gpuppm_fp->set_shared_status && g_shared_status)
-		g_gpuppm_fp->set_shared_status(g_shared_status);
+	shared = g_shared_status;
+	if (platform_fp)
+		set_cb = platform_fp->set_shared_status;
 	reset_commit_cache_locked();
 	mutex_unlock(&g_wrapper_lock);
+
+	/* Never hold g_wrapper_lock across vendor callbacks (prevents reentry deadlock). */
+	if (set_cb && shared)
+		set_cb(shared);
 }
 EXPORT_SYMBOL_GPL(gpufreq_register_gpuppm_fp);
 
