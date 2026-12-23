@@ -1486,8 +1486,8 @@ static void fence_timeout_callback(struct timer_list *timer)
 		if (!strcmp(kcpu_queue->fence_wait_command_timeout_fence, info.name)) {
 			kcpu_queue->fence_wait_command_timeout_counter ++;
 		} else {
-			strncpy(kcpu_queue->fence_wait_command_timeout_fence, info.name, 32);
-			kcpu_queue->fence_wait_command_timeout_fence[31] = '\0';
+			strscpy(kcpu_queue->fence_wait_command_timeout_fence, info.name,
+				sizeof(kcpu_queue->fence_wait_command_timeout_fence));
 			kcpu_queue->fence_wait_command_timeout_counter = 1;
 		}
 
@@ -2182,8 +2182,8 @@ static void kcpu_queue_dump(struct kbase_kcpu_command_queue *queue)
 	} else {
 		/* Shift SF wiht sf_shift_ms to prevent timeout overlap and dump missing */
 		if (!memcmp(kctx->comm, sf_name, sizeof(sf_name))) {
-			strncpy(queue->fence_signal_command_timeout_fence, info.name, 32);
-			queue->fence_signal_command_timeout_fence[31] = '\0';
+			strscpy(queue->fence_signal_command_timeout_fence, info.name,
+				sizeof(queue->fence_signal_command_timeout_fence));
 			/* Set the counter to 0 and wait the sf_shift_ms timeout to be the first time timeout */
 			queue->fence_signal_command_timeout_counter = 0;
 			mod_timer(&queue->fence_signal_timeout, jiffies + msecs_to_jiffies(sf_shift_ms));
@@ -2192,8 +2192,8 @@ static void kcpu_queue_dump(struct kbase_kcpu_command_queue *queue)
 			mutex_unlock(&queue->lock);
 			return;
 		} else {
-			strncpy(queue->fence_signal_command_timeout_fence, info.name, 32);
-			queue->fence_signal_command_timeout_fence[31] = '\0';
+			strscpy(queue->fence_signal_command_timeout_fence, info.name,
+				sizeof(queue->fence_signal_command_timeout_fence));
 			queue->fence_signal_command_timeout_counter = 1;
 		}
 	}

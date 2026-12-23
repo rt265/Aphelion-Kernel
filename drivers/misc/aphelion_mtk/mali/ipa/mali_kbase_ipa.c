@@ -169,11 +169,14 @@ int kbase_ipa_model_add_param_string(struct kbase_ipa_model *model,
 				     size_t size, bool dt_required)
 {
 	int err;
-	struct device_node *model_dt_node = get_model_dt_node(model,
-								dt_required);
+	struct device_node *model_dt_node;
 	const char *string_prop_value = "";
 	char *origin;
 
+	if (!size)
+		return -EINVAL;
+
+	model_dt_node = get_model_dt_node(model, dt_required);
 	err = of_property_read_string(model_dt_node, name,
 				      &string_prop_value);
 
@@ -183,7 +186,7 @@ int kbase_ipa_model_add_param_string(struct kbase_ipa_model *model,
 	of_node_put(model_dt_node);
 
 	if (err && dt_required) {
-		strncpy(addr, "", size - 1);
+		addr[0] = '\0';
 		dev_warn(model->kbdev->dev,
 			 "Error %d, no DT entry: %s.%s = \'%s\'\n",
 			 err, model->ops->name, name, addr);
@@ -192,7 +195,7 @@ int kbase_ipa_model_add_param_string(struct kbase_ipa_model *model,
 	} else if (err && !dt_required) {
 		origin = "default";
 	} else /* !err */ {
-		strncpy(addr, string_prop_value, size - 1);
+		strscpy(addr, string_prop_value, size);
 		origin = "DT";
 	}
 

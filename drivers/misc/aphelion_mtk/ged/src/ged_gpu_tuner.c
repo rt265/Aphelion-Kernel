@@ -371,7 +371,6 @@ GED_ERROR ged_gpu_tuner_hint_set(
 
 	GED_ERROR err = GED_OK;
 	struct GED_GPU_TUNER_ITEM *item = NULL;
-	int len = 0;
 	bool find = false;
 	char *p = packagename;
 
@@ -408,9 +407,7 @@ GED_ERROR ged_gpu_tuner_hint_set(
 			}
 
 			memset(item->status.packagename, 0, BUF_LEN);
-				len = strlen(packagename);
-
-			strncpy(item->status.packagename, packagename, len);
+			strscpy(item->status.packagename, packagename, BUF_LEN);
 			item->status.feature = item->status.value = 0;
 			memset(item->status.cmd, 0, BUF_LEN);
 		}
