@@ -1707,9 +1707,7 @@ int fpsgo_ctrl2comp_set_sbe_policy(int tgid, char *name, unsigned long mask,
 	if (!thread_name)
 		goto out;
 
-	if (!strncpy(thread_name, name, 16))
-		goto out;
-	thread_name[15] = '\0';
+	strscpy(thread_name, name, 16);
 
 	final_pid_arr = kcalloc(10, sizeof(int), GFP_KERNEL);
 	if (!final_pid_arr)

@@ -210,8 +210,7 @@ int xgf_check_main_sf_pid(int pid, int process_id)
 	tsk = find_task_by_vpid(pid);
 	if (tsk) {
 		get_task_struct(tsk);
-		strncpy(tmp_thread_name, tsk->comm, 16);
-		tmp_thread_name[15] = '\0';
+		strscpy(tmp_thread_name, tsk->comm, 16);
 		put_task_struct(tsk);
 	} else
 		tmp_thread_name[0] = '\0';
@@ -235,8 +234,7 @@ int xgf_check_specific_pid(int pid)
 	tsk = find_task_by_vpid(pid);
 	if (tsk) {
 		get_task_struct(tsk);
-		strncpy(thread_name, tsk->comm, 16);
-		thread_name[15] = '\0';
+		strscpy(thread_name, tsk->comm, 16);
 		put_task_struct(tsk);
 	} else
 		thread_name[0] = '\0';
@@ -441,19 +439,9 @@ int set_xgf_spid_list(char *proc_name,
 		goto out;
 	}
 
-	if (!strncpy(new_xgf_spid->process_name, proc_name, 16)) {
-		xgf_free(new_xgf_spid);
-		retval = -ENOMEM;
-		goto out;
-	}
-	new_xgf_spid->process_name[15] = '\0';
+	strscpy(new_xgf_spid->process_name, proc_name, 16);
 
-	if (!strncpy(new_xgf_spid->thread_name,	thrd_name, 16)) {
-		xgf_free(new_xgf_spid);
-		retval = -ENOMEM;
-		goto out;
-	}
-	new_xgf_spid->thread_name[15] = '\0';
+	strscpy(new_xgf_spid->thread_name, thrd_name, 16);
 
 	new_xgf_spid->pid = 0;
 	new_xgf_spid->rpid = 0;
@@ -545,23 +533,9 @@ static int xgf_render_setup_wspid_list(int tgid, int rpid, unsigned long long bu
 						goto out;
 					}
 
-					if (!strncpy(new_xgf_spid->process_name,
-							xgf_spid_iter->process_name, 16)) {
-						xgf_free(new_xgf_spid);
-						ret = -ENOMEM;
-						put_task_struct(sib);
-						goto out;
-					}
-					new_xgf_spid->process_name[15] = '\0';
+					strscpy(new_xgf_spid->process_name, xgf_spid_iter->process_name, 16);
 
-					if (!strncpy(new_xgf_spid->thread_name,
-							xgf_spid_iter->thread_name, 16)) {
-						xgf_free(new_xgf_spid);
-						ret = -ENOMEM;
-						put_task_struct(sib);
-						goto out;
-					}
-					new_xgf_spid->thread_name[15] = '\0';
+					strscpy(new_xgf_spid->thread_name, xgf_spid_iter->thread_name, 16);
 
 					new_xgf_spid->pid = tgid;
 					new_xgf_spid->rpid = rpid;
@@ -1757,7 +1731,7 @@ int xgf_split_dep_name(int tgid, char *dep_name, int dep_num, int *out_tid_arr)
 	for (i = 0; i < dep_num; i++) {
 		thread_name = strsep(&remain_str, ",");
 		if (!thread_name ||
-			!strncpy(local_thread_name, thread_name, 16))
+			strscpy(local_thread_name, thread_name, 16) < 0)
 			break;
 		local_thread_name[15] = '\0';
 		fpsgo_main_trace("[xgf] user add dep task:%s", local_thread_name);
