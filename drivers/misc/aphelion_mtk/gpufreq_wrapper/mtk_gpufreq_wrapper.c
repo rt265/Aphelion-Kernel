@@ -8,6 +8,7 @@
 
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/moduleparam.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -571,6 +572,7 @@ void gpufreq_fake_mtcmos_control(enum gpufreq_power_state power)
 }
 EXPORT_SYMBOL_GPL(gpufreq_fake_mtcmos_control);
 
+void gpufreq_hardstop_dump_slog(void);
 void gpufreq_hardstop_dump_slog(void)
 {
 	gpufreq_dump_infra_status();
