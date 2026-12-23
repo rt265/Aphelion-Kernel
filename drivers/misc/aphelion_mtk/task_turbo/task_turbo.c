@@ -172,10 +172,11 @@ static void probe_android_rvh_prepare_prio_fork(void *ignore, struct task_struct
 
 static void probe_android_rvh_finish_prio_fork(void *ignore, struct task_struct *p)
 {
-	if (!dl_prio(p->prio) && !rt_prio(p->prio)) {
-		struct task_turbo_t *turbo_data;
 	if (!TT_HOOK_ON(1))
 		return;
+
+	if (!dl_prio(p->prio) && !rt_prio(p->prio)) {
+		struct task_turbo_t *turbo_data;
 
 		turbo_data = get_task_turbo_t(p);
 		/* prio and backup should be aligned */
@@ -391,9 +392,12 @@ static void probe_android_rvh_select_task_rq_fair(void *ignore, struct task_stru
 							int prev_cpu, int sd_flag,
 							int wake_flags, int *target_cpu)
 {
-	int turbo_cpu = select_turbo_cpu(p);
+	int turbo_cpu;
+
 	if (!TT_HOOK_ON(13))
 		return;
+
+	turbo_cpu = select_turbo_cpu(p);
 
 	if (turbo_cpu >= 0)
 		*target_cpu = turbo_cpu;
