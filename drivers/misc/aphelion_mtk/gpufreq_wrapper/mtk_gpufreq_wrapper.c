@@ -591,8 +591,10 @@ int gpufreq_set_mfgsys_config(enum gpufreq_config_target target, enum gpufreq_co
 	int ret = GPUFREQ_ENOENT;
 
 	mutex_lock(&g_wrapper_lock);
-	if (g_platform_fp && g_platform_fp->set_mfgsys_config)
-		ret = g_platform_fp->set_mfgsys_config(target, val);
+	if (g_platform_fp && g_platform_fp->set_mfgsys_config) {
+		g_platform_fp->set_mfgsys_config(target, val);
+		ret = GPUFREQ_SUCCESS;
+	}
 	mutex_unlock(&g_wrapper_lock);
 	return ret;
 }
