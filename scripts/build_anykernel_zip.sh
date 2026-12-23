@@ -243,6 +243,22 @@ install -m 0644 "$AK3_DIR_RESOLVED/META-INF/com/google/android/updater-script" \
 for tool in ak3-core.sh busybox fec httools_static lptools_static magiskboot magiskpolicy snapshotupdater_static; do
   install -m 0755 "$AK3_DIR_RESOLVED/tools/${tool}" "${PAYLOAD}/tools/${tool}"
 done
+# Fallback for recoveries (e.g. OrangeFox on TB373FU/TB375FC) where getprop
+# returns an empty ro.boot.slot_suffix inside the update-binary environment.
+python3 - "${PAYLOAD}/tools/ak3-core.sh" <<'PYSLOT'
+import sys
+path = sys.argv[1]
+needle = '      if [ ! "$SLOT" -a "$IS_SLOT_DEVICE" == 1 ]; then\n'
+fallback = (
+    '      [ "$SLOT" ] || SLOT=$(readlink /dev/block/by-name/boot 2>/dev/null | grep -o \x27_[ab]$\x27);\n'
+    '      [ "$SLOT" ] || SLOT=$(readlink /dev/block/bootdevice/by-name/boot 2>/dev/null | grep -o \x27_[ab]$\x27);\n'
+    '      [ "$SLOT" ] || SLOT=$(grep -o \x27androidboot\\.slot_suffix=_[ab]\x27 /proc/cmdline 2>/dev/null | sed \x27s/.*=//\x27);\n'
+)
+data = open(path).read()
+if needle not in data:
+    raise SystemExit("ak3-core.sh SLOT check anchor not found")
+open(path, "w").write(data.replace(needle, fallback + needle, 1))
+PYSLOT
 install -m 0644 "$AK3_DIR_RESOLVED/LICENSE" "${PAYLOAD}/LICENSE"
 install -m 0755 "$AK_SCRIPT" "${PAYLOAD}/anykernel.sh"
 install -m 0644 "$IMAGE" "${PAYLOAD}/Image"
