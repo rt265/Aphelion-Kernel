@@ -26,6 +26,9 @@
 #include <linux/uio.h>
 #include <linux/sched/task.h>
 #include <linux/delayacct.h>
+#include <linux/kfifo.h>
+#include <linux/kthread.h>
+#include <linux/spinlock.h>
 #include "swap.h"
 
 #undef CREATE_TRACE_POINTS
@@ -181,6 +184,158 @@ bad_bmap:
  * We may have stale swap cache pages in memory: notice
  * them here and get rid of the unnecessary final write.
  */
+#define KCOMPRESS_FIFO_SIZE 256
+
+struct kcompressd_state {
+	wait_queue_head_t wait;
+	struct task_struct *task;
+	struct kfifo fifo;
+	spinlock_t lock;
+};
+
+int vm_kcompressd = 24;
+static struct kcompressd_state kcompressd_nodes[MAX_NUMNODES];
+
+static inline void do_swapout(struct page *page)
+{
+	struct folio *folio = page_folio(page);
+	struct writeback_control wbc = {
+		.sync_mode = WB_SYNC_NONE,
+		.nr_to_write = SWAP_CLUSTER_MAX,
+		.range_start = 0,
+		.range_end = LLONG_MAX,
+		.for_reclaim = 1,
+	};
+
+	if (frontswap_store(page) == 0) {
+		folio_start_writeback(folio);
+		folio_unlock(folio);
+		folio_end_writeback(folio);
+	} else {
+		__swap_writepage(page, &wbc);
+	}
+
+	put_page(page);
+}
+
+static bool kcompressd_store(struct page *page)
+{
+	struct kcompressd_state *st;
+	unsigned int sysctl_kcompressd = READ_ONCE(vm_kcompressd);
+	struct page *head = NULL;
+	unsigned long flags;
+	swp_entry_t entry;
+	unsigned int queued;
+
+	if (!current_is_kswapd() || !sysctl_kcompressd)
+		return false;
+
+	st = &kcompressd_nodes[numa_node_id()];
+	if (unlikely(!READ_ONCE(st->task)))
+		return false;
+
+	if (!PageAnon(page))
+		return false;
+
+	entry = page_swap_entry(page);
+	if (!frontswap_enabled() &&
+	    !(data_race(swp_swap_info(entry)->flags) & SWP_SYNCHRONOUS_IO))
+		return false;
+
+	spin_lock_irqsave(&st->lock, flags);
+	if (kfifo_len(&st->fifo) >= sysctl_kcompressd * sizeof(page) &&
+	    unlikely(!kfifo_out(&st->fifo, &head, sizeof(page)))) {
+		spin_unlock_irqrestore(&st->lock, flags);
+		return false;
+	}
+	get_page(page);
+	queued = kfifo_in(&st->fifo, &page, sizeof(page));
+	spin_unlock_irqrestore(&st->lock, flags);
+
+	if (likely(queued))
+		wake_up_interruptible(&st->wait);
+	else
+		put_page(page);
+
+	if (head)
+		do_swapout(head);
+
+	return queued != 0;
+}
+
+static int kcompressd_thread(void *p)
+{
+	struct kcompressd_state *st = p;
+	struct page *page;
+
+	current->flags |= PF_MEMALLOC | PF_KSWAPD;
+
+	while (!kthread_should_stop()) {
+		wait_event_interruptible(st->wait,
+					 !kfifo_is_empty(&st->fifo) ||
+					 kthread_should_stop());
+
+		while (kfifo_out_locked(&st->fifo, &page, sizeof(page), &st->lock))
+			do_swapout(page);
+	}
+	return 0;
+}
+
+int kcompressd_run(int nid)
+{
+	struct kcompressd_state *st;
+	int ret;
+
+	if (nid < 0 || nid >= MAX_NUMNODES)
+		return -EINVAL;
+
+	st = &kcompressd_nodes[nid];
+	if (st->task)
+		return 0;
+
+	init_waitqueue_head(&st->wait);
+	spin_lock_init(&st->lock);
+	ret = kfifo_alloc(&st->fifo, KCOMPRESS_FIFO_SIZE * sizeof(struct page *),
+			  GFP_KERNEL);
+	if (ret) {
+		pr_err("kcompressd%d: kfifo_alloc failed (%d)\n", nid, ret);
+		return ret;
+	}
+
+	st->task = kthread_create_on_node(kcompressd_thread, st, nid,
+					  "kcompressd%d", nid);
+	if (IS_ERR(st->task)) {
+		ret = PTR_ERR(st->task);
+		pr_err("kcompressd%d: failed to start (%d)\n", nid, ret);
+		st->task = NULL;
+		kfifo_free(&st->fifo);
+		return ret;
+	}
+
+	pr_info("kcompressd%d: async ZRAM compression offload enabled (depth=%d)\n",
+		nid, vm_kcompressd);
+	wake_up_process(st->task);
+	return 0;
+}
+
+void kcompressd_stop(int nid)
+{
+	struct kcompressd_state *st;
+	struct page *page;
+
+	if (nid < 0 || nid >= MAX_NUMNODES)
+		return;
+
+	st = &kcompressd_nodes[nid];
+	if (st->task) {
+		kthread_stop(st->task);
+		st->task = NULL;
+		while (kfifo_out_locked(&st->fifo, &page, sizeof(page), &st->lock))
+			do_swapout(page);
+		kfifo_free(&st->fifo);
+	}
+}
+
 int swap_writepage(struct page *page, struct writeback_control *wbc)
 {
 	struct folio *folio = page_folio(page);
@@ -201,6 +356,8 @@ int swap_writepage(struct page *page, struct writeback_control *wbc)
 		folio_unlock(folio);
 		goto out;
 	}
+	if (kcompressd_store(&folio->page))
+		goto out;
 	if (frontswap_store(&folio->page) == 0) {
 		folio_start_writeback(folio);
 		folio_unlock(folio);
