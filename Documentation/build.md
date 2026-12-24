@@ -169,16 +169,83 @@ export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 OUT=out-debug scripts/build_debug_kernel.sh --clean
 ```
 
-It merges `arch/arm64/configs/aphelion_debug.config` (`CONFIG_KASAN=y`,
-`CONFIG_KASAN_GENERIC=y`, `# CONFIG_KASAN_HW_TAGS is not set`, `CONFIG_UBSAN=y`,
-`CONFIG_UBSAN_SANITIZE_ALL=y`, `CONFIG_PROVE_LOCKING=y`,
-`CONFIG_DEBUG_LOCK_ALLOC=y`, `CONFIG_KUNIT=y`, `CONFIG_KUNIT_TEST=y`) onto
-`aphelion_defconfig`, runs `olddefconfig`/`syncconfig`, asserts all resulting
-debug invariants (including `CONFIG_LOCKDEP=y`) and builds `Image` in the
-dedicated output directory. It does not embed MT6897 native modules,
-produce release artifacts, or replace `aphelion_defconfig`. Optional
-environment variables: `OUT` (default `out-debug`), `JOBS`, `DEFCONFIG`,
-`DEBUG_FRAGMENT`, `CC`, `LLVM_BIN`.
+It applies `arch/arm64/configs/aphelion_debug.config` to `aphelion_defconfig`,
+verifies the resolved fragment settings and `CONFIG_LOCKDEP=y`, and builds
+`Image`. It does not embed MT6897 native modules or produce release artifacts.
+`--config-only` resolves and checks the config without compiling the kernel.
+Optional environment variables: `OUT` (default `out-debug`), `JOBS`,
+`DEFCONFIG`, `DEBUG_FRAGMENT`, `CC`, `LLVM_BIN`.
+
+### Field Diagnostics and Lab Profiles
+
+For a device investigation, start with the MT6897 native build's field
+profile. It uses `out-diagnostics-native/` by default and refuses to reuse an
+existing non-diagnostics `.config`. To configure and verify without building:
+
+```bash
+scripts/build_aphelion_native.sh --diagnostics --config-only
+```
+
+To build an `Image` with the native MT6897 modules (not a flashable package):
+
+```bash
+scripts/build_aphelion_native.sh --diagnostics --target Image
+```
+
+The field profile retains the release HW-tag KASAN/KFENCE modes and adds
+boot-time tracing, PM diagnostics, and workqueue stall reporting.
+Kprobes/uprobes and the existing raw syscall, sched, block and MMC events remain
+available. Per-syscall events, legacy `blktrace`, function/graph and latency
+tracers, trace snapshots, printk indexing and stack build IDs stay in the lab
+profile because they change module-facing structures or exported CRCs.
+Hung tasks are reported after 5 seconds by default; the profile does not
+request panics on hung tasks, soft lockups or oopses. ARM64 in this tree does
+not provide the Kconfig capability for the generic hard-lockup detector.
+This does not change or identify the vendor watchdog behavior.
+
+Tracefs events/tracers still need to be selected at runtime with permissions
+provided by the ROM. The existing FUSE vendor hooks are **not** regular
+tracefs events: this configuration does not add enqueue/fetch/complete events
+or associate a blocked syscall with a specific FUSE connection. Existing
+`block`, `mmc`, `f2fs`, `sched`, `binder`, `power`, `rcu`, and syscall events
+can be selected for correlation. Keep high-volume tracers off until needed.
+
+For ramoops, the field profile enables dynamic debug in `ram.c` and
+`ram_core.c` only and enlarges the volatile printk ring. Global dynamic debug
+is lab-only because it changes the exported EHCI host layout. The field
+profile leaves the persistent RAM layout and dump-reason policy
+unchanged. For a controlled boot, select the existing header recovery messages
+with the kernel parameter `dyndbg="file fs/pstore/ram_core.c +p"`; a `loglevel=8`
+override allows debug messages through to consoles. The lab-only `PSTORE_FTRACE`
+option also needs a nonzero ramoops ftrace region and an explicit enable to
+record; neither is supplied here.
+A normal reboot does not necessarily create `dmesg-ramoops`. To test the
+shutdown dump path separately, use `ramoops.max_reason=4` for a controlled
+boot; this includes shutdown dumps without resizing the RAM region. A hard
+reset that bypasses the kernel dump path still cannot trigger one, and Linux
+cannot recover RAM erased by firmware or lost during reset.
+
+For lab use, layer generic KASAN, UBSAN, lockdep/lock statistics, atomic-sleep
+checks, debug objects, VM/allocator checks, and KUnit on top of field tracing:
+
+```bash
+scripts/build_debug_kernel.sh --diagnostics --config-only
+```
+
+For race detection, use KCSAN **instead of** KASAN (separate output):
+
+```bash
+scripts/build_debug_kernel.sh --diagnostics --kcsan --config-only
+```
+
+Omit `--config-only` to compile a **standalone** lab `Image`. Kmemleak,
+page owner and KUnit are built in but remain opt-in (`kmemleak=on`,
+`page_owner=on`, `kunit.enable=1`, respectively). Intentional fault injection,
+panic-on-stall and boot-time stress tests are not enabled by these profiles.
+Changing instrumentation can alter timing and kernel data structures.
+Validate KMI and stock-module compatibility before device use; do not use the
+standalone lab image as a replacement for the device build. Do not share
+output directories across profiles.
 
 ## 4. Incremental Acceleration
 

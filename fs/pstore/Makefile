@@ -13,6 +13,11 @@ pstore-$(CONFIG_PSTORE_PMSG)	+= pmsg.o
 ramoops-objs += ram.o ram_core.o
 obj-$(CONFIG_PSTORE_RAM)	+= ramoops.o
 
+ifeq ($(CONFIG_PSTORE_RAM_DYNDBG),y)
+CFLAGS_ram.o += -DDYNAMIC_DEBUG_MODULE
+CFLAGS_ram_core.o += -DDYNAMIC_DEBUG_MODULE
+endif
+
 pstore_zone-objs += zone.o
 obj-$(CONFIG_PSTORE_ZONE)	+= pstore_zone.o
 

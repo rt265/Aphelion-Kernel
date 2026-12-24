@@ -21,7 +21,7 @@ set -euo pipefail
 SRCTREE="$(cd "$(dirname "$0")/.." && pwd -P)"
 MTK_SRC="${SRCTREE}/drivers/misc/aphelion_mtk"
 
-OUT="${OUT:-${SRCTREE}/out}"
+OUT="${OUT:-}"
 STOCK_MODS="${STOCK_MODS:-}"
 DEVICE_MODULES_PATH="${DEVICE_MODULES_PATH:-${MTK_SRC}/mtk_headers}"
 VENDOR_SYMVERS="${VENDOR_SYMVERS:-${MTK_SRC}/vendor_mt6897.symvers}"
@@ -33,16 +33,43 @@ CC_OVERRIDE="${CC:-}"
 PASS3_TARGET="${PASS3_TARGET:-Image}"
 SKIP_PASS1=0
 SKIP_PASS3=0
+DIAGNOSTICS=0
+CONFIG_ONLY=0
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--skip-pass1) SKIP_PASS1=1; shift ;;
 		--skip-pass3) SKIP_PASS3=1; shift ;;
+		--diagnostics) DIAGNOSTICS=1; shift ;;
+		--config-only) CONFIG_ONLY=1; shift ;;
 		--out) OUT="$2"; shift 2 ;;
 		--target) PASS3_TARGET="$2"; shift 2 ;;
 		*) echo "Unknown arg: $1" >&2; exit 2 ;;
 	esac
 done
+
+if [[ "${SKIP_PASS1}" -eq 1 && ( "${DIAGNOSTICS}" -eq 1 || "${CONFIG_ONLY}" -eq 1 ) ]]; then
+	echo "ERROR: --skip-pass1 cannot be combined with --diagnostics or --config-only" >&2
+	exit 2
+fi
+
+if [[ "${DIAGNOSTICS}" -eq 1 ]]; then
+	OUT="${OUT:-${SRCTREE}/out-diagnostics-native}"
+else
+	OUT="${OUT:-${SRCTREE}/out}"
+fi
+
+# Do not let pass 1 or --skip-pass1 mix release and diagnostic outputs.
+profile_marker="${OUT}/.aphelion-diagnostics"
+if [[ "${DIAGNOSTICS}" -eq 1 ]]; then
+	if [[ -e "${OUT}/.config" && ! -f "${profile_marker}" ]]; then
+		echo "ERROR: --diagnostics requires a separate output directory" >&2
+		exit 2
+	fi
+elif [[ -f "${profile_marker}" ]]; then
+	echo "ERROR: ${OUT} is for --diagnostics builds; choose a different OUT" >&2
+	exit 2
+fi
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
@@ -83,13 +110,27 @@ if [[ "${SKIP_PASS1}" -eq 0 ]]; then
 	p1_start=$(date +%s)
 	echo ">>> [Pass 1] Configuring and building base vmlinux.o + Module.symvers..."
 	mkdir -p "${OUT}"
-	if [[ ! -f "${OUT}/.config" || "${SRCTREE}/arch/arm64/configs/${DEFCONFIG}" -nt "${OUT}/.config" ]]; then
+	if [[ "${DIAGNOSTICS}" -eq 1 ]]; then
+		# Start from the base every time so removing an option from the
+		# diagnostics fragment also removes it from the effective config.
+		touch "${profile_marker}"
+		"${MAKE_COMMON[@]}" "${DEFCONFIG}"
+		"${MAKE_COMMON[@]}" aphelion_diagnostics.config
+	elif [[ ! -f "${OUT}/.config" || "${SRCTREE}/arch/arm64/configs/${DEFCONFIG}" -nt "${OUT}/.config" ]]; then
 		"${MAKE_COMMON[@]}" "${DEFCONFIG}"
 	fi
 	"${SRCTREE}/scripts/config" --file "${OUT}/.config" \
 		--enable CONFIG_APHELION_NATIVE_MODS \
 		--set-str CONFIG_APHELION_NATIVE_MODS_DIR ""
 	"${MAKE_COMMON[@]}" olddefconfig
+	if [[ "${DIAGNOSTICS}" -eq 1 ]]; then
+		awk -f "${SRCTREE}/scripts/verify_config_fragments.awk" \
+			"${OUT}/.config" "${SRCTREE}/arch/arm64/configs/aphelion_diagnostics.config"
+	fi
+	if [[ "${CONFIG_ONLY}" -eq 1 ]]; then
+		echo "Configured ${OUT}/.config; no kernel or modules built."
+		exit 0
+	fi
 	"${MAKE_COMMON[@]}" modules_prepare
 	"${MAKE_COMMON[@]}" vmlinux_o modpost
 	if [[ -f "${OUT}/vmlinux.symvers" ]]; then

@@ -1,32 +1,48 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Compile-only debug gate for Aphelion Kernel.
-#
-# Merges arch/arm64/configs/aphelion_debug.config on top of
-# aphelion_defconfig (KASAN generic, UBSAN, PROVE_LOCKING/lockdep,
-# KUNIT + KUNIT_TEST), verifies the resulting config invariants and
-# builds a standalone arm64 Image. It does not embed or package the 6
-# MT6897 native modules and never flashes or publishes anything.
+# Standalone debug build for Aphelion Kernel. By default, runs the compile
+# gate with the lab instrumentation fragment. --diagnostics adds the field
+# tracing and watchdog options. No MT6897 modules are embedded or packaged;
+# this script never flashes or publishes anything.
 
 set -euo pipefail
 
 SRCTREE="$(cd "$(dirname "$0")/.." && pwd -P)"
-OUT="${OUT:-${SRCTREE}/out-debug}"
+OUT="${OUT:-}"
 DEFCONFIG="${DEFCONFIG:-aphelion_defconfig}"
 DEBUG_FRAGMENT="${DEBUG_FRAGMENT:-${SRCTREE}/arch/arm64/configs/aphelion_debug.config}"
 LOCALVERSION="${LOCALVERSION:-+}"
 JOBS="${JOBS:-$(nproc)}"
 CC_OVERRIDE="${CC:-}"
 CLEAN=0
+DIAGNOSTICS=0
+KCSAN=0
+CONFIG_ONLY=0
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--out) OUT="$2"; shift 2 ;;
 		--clean) CLEAN=1; shift ;;
+		--diagnostics) DIAGNOSTICS=1; shift ;;
+		--kcsan) KCSAN=1; shift ;;
+		--config-only) CONFIG_ONLY=1; shift ;;
 		*) echo "Unknown arg: $1" >&2; exit 2 ;;
 	esac
 done
+
+profile=debug
+fragments=()
+if [[ "${DIAGNOSTICS}" -eq 1 ]]; then
+	profile+=-diagnostics
+	fragments+=("${SRCTREE}/arch/arm64/configs/aphelion_diagnostics.config")
+fi
+fragments+=("${DEBUG_FRAGMENT}")
+if [[ "${KCSAN}" -eq 1 ]]; then
+	profile+=-kcsan
+	fragments+=("${SRCTREE}/arch/arm64/configs/aphelion_kcsan.config")
+fi
+OUT="${OUT:-${SRCTREE}/out-${profile}}"
 
 if [[ ! -f "${SRCTREE}/arch/arm64/configs/${DEFCONFIG}" ]]; then
 	echo "ERROR: defconfig not found: ${SRCTREE}/arch/arm64/configs/${DEFCONFIG}" >&2
@@ -66,34 +82,28 @@ echo "=== Aphelion Debug Config Compile Gate ==="
 echo "  SRCTREE:  ${SRCTREE}"
 echo "  OUT:      ${OUT}"
 echo "  DEFCONFIG: ${DEFCONFIG}"
-echo "  FRAGMENT: ${DEBUG_FRAGMENT}"
+printf '  FRAGMENT: %s\n' "${fragments[@]}"
 echo "  JOBS:     ${JOBS}"
 
 "${MAKE_COMMON[@]}" "${DEFCONFIG}"
 (
 	cd "${SRCTREE}"
-	scripts/kconfig/merge_config.sh -m -O "${OUT}" "${OUT}/.config" "${DEBUG_FRAGMENT}"
+	scripts/kconfig/merge_config.sh -m -O "${OUT}" "${OUT}/.config" "${fragments[@]}"
 )
 "${MAKE_COMMON[@]}" olddefconfig
 "${MAKE_COMMON[@]}" syncconfig >/dev/null
 
 cfg="${OUT}/.config"
-for req in \
-	'CONFIG_KASAN=y' \
-	'CONFIG_KASAN_GENERIC=y' \
-	'# CONFIG_KASAN_HW_TAGS is not set' \
-	'CONFIG_UBSAN=y' \
-	'CONFIG_UBSAN_SANITIZE_ALL=y' \
-	'CONFIG_PROVE_LOCKING=y' \
-	'CONFIG_LOCKDEP=y' \
-	'CONFIG_DEBUG_LOCK_ALLOC=y' \
-	'CONFIG_KUNIT=y' \
-	'CONFIG_KUNIT_TEST=y'; do
-	if ! grep -Fqx "${req}" "${cfg}"; then
-		echo "ERROR: debug config invariant missing: ${req}" >&2
-		exit 1
-	fi
-done
+awk -f "${SRCTREE}/scripts/verify_config_fragments.awk" "${cfg}" "${fragments[@]}"
+if ! grep -Fqx 'CONFIG_LOCKDEP=y' "${cfg}"; then
+	echo 'ERROR: debug config invariant missing: CONFIG_LOCKDEP=y' >&2
+	exit 1
+fi
+
+if [[ "${CONFIG_ONLY}" -eq 1 ]]; then
+	echo "Configured ${cfg}; no kernel built."
+	exit 0
+fi
 
 start=$(date +%s)
 "${MAKE_COMMON[@]}" Image

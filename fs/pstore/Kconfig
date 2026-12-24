@@ -163,6 +163,13 @@ config PSTORE_RAM
 
 	  For more information, see Documentation/admin-guide/ramoops.rst.
 
+config PSTORE_RAM_DYNDBG
+	bool "Compile dynamic debug sites for ramoops"
+	depends on PSTORE_RAM && DYNAMIC_DEBUG_CORE
+	help
+	  Enable ramoops pr_debug() call sites without enabling global dynamic
+	  debug. Select the messages of interest with dyndbg at boot or runtime.
+
 config PSTORE_ZONE
 	tristate
 	depends on PSTORE
