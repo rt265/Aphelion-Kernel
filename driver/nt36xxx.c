@@ -2606,6 +2606,9 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 			memset(pen_mac_addr,0,sizeof(pen_mac_addr));
 #endif
 //-penlink,fangzhihua.wt ,20240426,add patch
+#if NVT_TOUCH_EXT_PROC && NVT_CUST_PROC_CMD
+			nvt_rek_schedule(250);
+#endif
 		}
 
 		nvt_diag.pen_frames++;
@@ -2824,6 +2827,9 @@ static void nvt_restore_cmd_func(struct work_struct *work)
 
 	if (!READ_ONCE(bTouchIsAwake) || READ_ONCE(ts->fw_update_stat) != 1)
 		return;
+#if NVT_TOUCH_EXT_PROC && NVT_CUST_PROC_CMD
+	(void)nvt_diag_mode_reset();
+#endif
 #if NVT_EDGE_REJECT
 	ret = nvt_edge_reject_set(ts->edge_reject_state);
 	if (ret)

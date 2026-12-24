@@ -457,6 +457,7 @@ void nvt_rek_schedule(unsigned int delay_ms);
 int nvt_rek_init(void);
 void nvt_rek_deinit(void);
 void nvt_rek_cancel(void);
+int nvt_diag_mode_reset(void);
 #endif
 #if NVT_TOUCH_ESD_PROTECT
 extern void nvt_esd_check_enable(uint8_t enable);
