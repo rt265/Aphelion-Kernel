@@ -89,7 +89,7 @@ __attribute__((unused)) static int mtk_debug_trylock(struct mutex *lock)
 
 	ret = mutex_trylock(lock);
 	while (!ret && --count) {
-		msleep(1);
+		usleep_range(1000, 1500);
 		ret = mutex_trylock(lock);
 	}
 

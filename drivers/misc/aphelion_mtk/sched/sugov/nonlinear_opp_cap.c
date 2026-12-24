@@ -413,6 +413,8 @@ int init_dsu(void)
 
 	dsu_tbl.tbl = kcalloc(nr_wl_type, sizeof(struct dsu_state *),
 			GFP_KERNEL);
+	if (!dsu_tbl.tbl)
+		return -ENOMEM;
 
 	for (t = 0; t < nr_wl_type; t++) {
 		need_alloc = 1;
@@ -455,6 +457,8 @@ int init_dsu(void)
 			min_t(unsigned int, ilog2(min_gap), sizeof(unsigned int) * 8);
 		dsu_tbl.nr_opp_map = (dsu_tbl.freq_max - dsu_tbl.freq_min) >> dsu_tbl.min_gap_log2;
 		dsu_tbl.opp_map = kcalloc(dsu_tbl.nr_opp_map + 1, sizeof(unsigned int), GFP_KERNEL);
+		if (!dsu_tbl.opp_map)
+			return -ENOMEM;
 		for (i = 0; i < dsu_tbl.nr_opp; i++) {
 			k = (dsu_tbl.freq_max - dsu_tbl.tbl[t][i].freq) >> dsu_tbl.min_gap_log2;
 			next_k = (dsu_tbl.freq_max -
@@ -1269,6 +1273,12 @@ static int init_capacity_table(void)
 		caps = kcalloc(pd_info->nr_caps, sizeof(unsigned long), GFP_KERNEL);
 		freqs = kcalloc(pd_info->nr_caps, sizeof(unsigned long), GFP_KERNEL);
 		powers = kcalloc(pd_info->nr_caps, sizeof(unsigned long), GFP_KERNEL);
+		if (!caps || !freqs || !powers) {
+			kfree(caps);
+			kfree(freqs);
+			kfree(powers);
+			goto err;
+		}
 
 		for (j = 0; j < pd_info->nr_caps; j++) {
 			/* for init caps */
@@ -1383,8 +1393,27 @@ static int alloc_capacity_table(void)
 	pd_wl_type = kcalloc(nr_wl_type, sizeof(struct pd_capacity_info *),
 			GFP_KERNEL);
 	cpu_wt = kcalloc(pd_count, sizeof(struct cpu_weighting *), GFP_KERNEL);
-	for (i = 0; i < pd_count; i++)
+	if (!pd_wl_type || !cpu_wt) {
+		kfree(pd_wl_type);
+		kfree(cpu_wt);
+		pd_wl_type = NULL;
+		cpu_wt = NULL;
+		return -ENOMEM;
+	}
+	for (i = 0; i < pd_count; i++) {
 		cpu_wt[i] = kcalloc(nr_wl_type, sizeof(struct cpu_weighting), GFP_KERNEL);
+		if (!cpu_wt[i]) {
+			while (i > 0) {
+				i--;
+				kfree(cpu_wt[i]);
+			}
+			kfree(cpu_wt);
+			kfree(pd_wl_type);
+			cpu_wt = NULL;
+			pd_wl_type = NULL;
+			return -ENOMEM;
+		}
+	}
 
 	for (i = 0; i < nr_wl_type; i++) {
 		need_alloc = 1;
