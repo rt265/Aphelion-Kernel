@@ -224,7 +224,6 @@ static bool kcompressd_store(struct page *page)
 	unsigned int sysctl_kcompressd = READ_ONCE(vm_kcompressd);
 	struct page *head = NULL;
 	unsigned long flags;
-	swp_entry_t entry;
 	unsigned int queued;
 
 	if (!current_is_kswapd() || !sysctl_kcompressd)
@@ -237,9 +236,8 @@ static bool kcompressd_store(struct page *page)
 	if (!PageAnon(page))
 		return false;
 
-	entry = page_swap_entry(page);
 	if (!frontswap_enabled() &&
-	    !(data_race(swp_swap_info(entry)->flags) & SWP_SYNCHRONOUS_IO))
+	    !(data_race(page_swap_info(page)->flags) & SWP_SYNCHRONOUS_IO))
 		return false;
 
 	spin_lock_irqsave(&st->lock, flags);
