@@ -225,17 +225,25 @@ static int ph_adpf_report_actual_work_duration(unsigned int sid,
 					       int work_duration_size)
 {
 	struct _SESSION *s;
-	int n, ret = 0;
+	int idx = -1, n, ret = 0;
+	long actual_ns = 0, target_ns = 0;
 
 	mutex_lock(&g_adpf_lock);
-	s = find_session_locked(sid, NULL);
+	s = find_session_locked(sid, &idx);
 	if (s) {
 		n = clamp(work_duration_size, 0, ADPF_MAX_THREAD);
 		s->cmd = ADPF_REPORT_ACTUAL_WORK_DURATION;
 		s->work_duration_size = n;
-		if (workDuration && n > 0)
-			s->durationNanos = workDuration[n - 1].durationNanos;
-		ret = adpf_dispatch_locked(s);
+		if (workDuration && n > 0) {
+			actual_ns = workDuration[n - 1].durationNanos;
+			s->durationNanos = actual_ns;
+		}
+		if (idx >= 0)
+			target_ns = g_last_target_ns[idx];
+		/* Skip redundant boost dispatch when frame finished with >=20% headroom. */
+		if (!(target_ns > 0 && actual_ns > 0 &&
+		      actual_ns < (target_ns - (target_ns / 5))))
+			ret = adpf_dispatch_locked(s);
 	}
 	mutex_unlock(&g_adpf_lock);
 	return ret;

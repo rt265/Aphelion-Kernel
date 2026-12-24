@@ -4,7 +4,7 @@
  */
 
 #define CLUSTER_MAX 10
-#define TOUCH_TIMEOUT_MS 100
+#define TOUCH_TIMEOUT_MS 80
 #define TOUCH_FSTB_ACTIVE_MS 100
 #define TOUCH_UP 0
 #define TOUCH_DOWN 1

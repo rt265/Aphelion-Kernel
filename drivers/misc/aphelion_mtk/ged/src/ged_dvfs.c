@@ -265,7 +265,7 @@ struct GpuUtilization_Ex g_Util_Ex;
 static int ged_get_dvfs_loading_mode(void);
 static int ged_get_dvfs_workload_mode(void);
 
-#define GED_DVFS_TIMER_BASED_DVFS_MARGIN 20
+#define GED_DVFS_TIMER_BASED_DVFS_MARGIN 25
 #define GED_DVFS_TIMER_BASED_DVFS_MARGIN_STEP 5
 static int gx_tb_dvfs_margin = GED_DVFS_TIMER_BASED_DVFS_MARGIN;
 static int gx_tb_dvfs_margin_cur = GED_DVFS_TIMER_BASED_DVFS_MARGIN;
@@ -1504,7 +1504,7 @@ GED_ERROR ged_dvfs_um_commit(unsigned long gpu_tar_freq, bool bFallback)
 	return GED_OK;
 }
 
-#define DEFAULT_DVFS_MARGIN 220 /* 22% margin */
+#define DEFAULT_DVFS_MARGIN 250 /* 25% margin */
 #define FIXED_FPS_MARGIN 3 /* Fixed FPS margin: 3fps */
 #define FB_ADD_MARGIN 100 /* 10% margin */
 #define TIMER_LATENCY 500000 /* 500us */

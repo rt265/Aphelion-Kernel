@@ -97,7 +97,7 @@ static int dsu_mode;
 static int dsu_opp_send = 0xff;
 static int dsu_perf;
 
-static int light_load_cps = 1000;
+static int light_load_cps = 800;
 
 static unsigned int cm_hint;
 static unsigned int cm_mgr_sspm_version;
