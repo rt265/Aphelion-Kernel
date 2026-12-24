@@ -814,6 +814,254 @@
     },
     "name": "mtk_fpsgo"
   },
+  "mtk_gpu_hal": {
+    "all_exports_count": 83,
+    "consumed_exports": {
+      "mtk_custom_boost_gpu_freq": [
+        "ged"
+      ],
+      "mtk_custom_boost_gpu_freq_fp": [
+        "ged"
+      ],
+      "mtk_custom_get_gpu_freq_level_count": [
+        "ged"
+      ],
+      "mtk_custom_get_gpu_freq_level_count_fp": [
+        "ged"
+      ],
+      "mtk_custom_upbound_gpu_freq": [
+        "ged"
+      ],
+      "mtk_custom_upbound_gpu_freq_fp": [
+        "ged"
+      ],
+      "mtk_dvfs_loading_mode": [
+        "ged"
+      ],
+      "mtk_dvfs_loading_mode_fp": [
+        "ged"
+      ],
+      "mtk_dvfs_margin_value": [
+        "ged"
+      ],
+      "mtk_dvfs_margin_value_fp": [
+        "ged"
+      ],
+      "mtk_dvfs_workload_mode": [
+        "ged"
+      ],
+      "mtk_dvfs_workload_mode_fp": [
+        "ged"
+      ],
+      "mtk_get_bottom_gpu_freq": [
+        "ged"
+      ],
+      "mtk_get_bottom_gpu_freq_fp": [
+        "ged"
+      ],
+      "mtk_get_dvfs_loading_mode": [
+        "ged"
+      ],
+      "mtk_get_dvfs_loading_mode_fp": [
+        "ged"
+      ],
+      "mtk_get_dvfs_margin_value": [
+        "ged"
+      ],
+      "mtk_get_dvfs_margin_value_fp": [
+        "ged"
+      ],
+      "mtk_get_dvfs_workload_mode": [
+        "ged"
+      ],
+      "mtk_get_dvfs_workload_mode_fp": [
+        "ged"
+      ],
+      "mtk_get_fastdvfs_mode_fp": [
+        "ged"
+      ],
+      "mtk_get_gpu_block": [
+        "ged",
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_block_fp": [
+        "ged"
+      ],
+      "mtk_get_gpu_bottom_freq_fp": [
+        "ged"
+      ],
+      "mtk_get_gpu_ceiling_index": [
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_ceiling_limiter": [
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_cur_freq": [
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_cur_freq_fp": [
+        "mtk_gpufreq_wrapper"
+      ],
+      "mtk_get_gpu_cur_oppidx": [
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_cur_oppidx_fp": [
+        "mtk_gpufreq_wrapper"
+      ],
+      "mtk_get_gpu_floor_index": [
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_floor_limiter": [
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_idle": [
+        "ged",
+        "met_gpu_api"
+      ],
+      "mtk_get_gpu_idle_fp": [
+        "ged"
+      ],
+      "mtk_get_gpu_limit_index_fp": [
+        "mtk_gpufreq_wrapper"
+      ],
+      "mtk_get_gpu_limiter_fp": [
+        "mtk_gpufreq_wrapper"
+      ],
+      "mtk_get_gpu_loading": [
+        "ged",
+        "mali_kbase_mt6897_r44",
+        "met_gpu_api",
+        "mtk_gpu_qos"
+      ],
+      "mtk_get_gpu_loading_fp": [
+        "ged"
+      ],
+      "mtk_get_gpu_memory_pool": [
+        "trace_mmstat"
+      ],
+      "mtk_get_gpu_memory_pool_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_get_gpu_memory_usage": [
+        "trace_mmstat"
+      ],
+      "mtk_get_gpu_memory_usage_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_get_gpu_pmu_deinit": [
+        "met_gpu_adv_api"
+      ],
+      "mtk_get_gpu_pmu_deinit_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_get_gpu_pmu_init": [
+        "met_gpu_adv_api"
+      ],
+      "mtk_get_gpu_pmu_init_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_get_gpu_pmu_swapnreset": [
+        "met_gpu_adv_api"
+      ],
+      "mtk_get_gpu_pmu_swapnreset_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_get_gpu_pmu_swapnreset_stop": [
+        "met_gpu_adv_api"
+      ],
+      "mtk_get_gpu_pmu_swapnreset_stop_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_get_loading_base_dvfs_step": [
+        "ged"
+      ],
+      "mtk_get_loading_base_dvfs_step_fp": [
+        "ged"
+      ],
+      "mtk_get_timer_base_dvfs_margin": [
+        "ged"
+      ],
+      "mtk_get_timer_base_dvfs_margin_fp": [
+        "ged"
+      ],
+      "mtk_gpu_fence_debug_dump": [
+        "ged"
+      ],
+      "mtk_gpu_fence_debug_dump_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_loading_base_dvfs_step": [
+        "ged"
+      ],
+      "mtk_loading_base_dvfs_step_fp": [
+        "ged"
+      ],
+      "mtk_ltr_gpu_pmu_start": [
+        "mtk_perf_common"
+      ],
+      "mtk_ltr_gpu_pmu_start_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_ltr_gpu_pmu_stop": [
+        "mtk-swpm-dbg-common-v1",
+        "mtk_perf_common"
+      ],
+      "mtk_ltr_gpu_pmu_stop_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_notify_gpu_freq_change": [
+        "ged",
+        "mtk_gpufreq_mt6897"
+      ],
+      "mtk_notify_gpu_freq_change_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_notify_gpu_power_change": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_register_gpu_power_change": [
+        "ged",
+        "mtk_gpu_qos"
+      ],
+      "mtk_set_bottom_gpu_freq": [
+        "ged"
+      ],
+      "mtk_set_bottom_gpu_freq_fp": [
+        "ged"
+      ],
+      "mtk_set_fastdvfs_mode": [
+        "ged"
+      ],
+      "mtk_set_fastdvfs_mode_fp": [
+        "ged"
+      ],
+      "mtk_set_gpu_idle": [
+        "ged"
+      ],
+      "mtk_set_gpu_idle_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_swpm_gpu_pm_start": [
+        "mtk-swpm-dbg-common-v1"
+      ],
+      "mtk_swpm_gpu_pm_start_fp": [
+        "mali_kbase_mt6897_r44"
+      ],
+      "mtk_timer_base_dvfs_margin": [
+        "ged"
+      ],
+      "mtk_timer_base_dvfs_margin_fp": [
+        "ged"
+      ],
+      "mtk_unregister_gpu_power_change": [
+        "ged"
+      ]
+    },
+    "depends": [],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "mtk_gpu_hal"
+  },
   "mtk_gpu_qos": {
     "all_exports_count": 4,
     "consumed_exports": {

@@ -47,7 +47,7 @@ done
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
 TARGETS="cpufreq_sugov_ext,cpufreq_bouncing,cpuqos_v3,scheduler,mtk_core_ctl,powerhal_cpu_ctrl,touch_boost,\
-mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,fpsgo,frs,nt36532"
+mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_hal,mtk_gpufreq_wrapper,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,fpsgo,frs,nt36532"
 IFS=, read -r -a NATIVE_TARGETS <<< "${TARGETS}"
 
 # Prefer explicit LLVM_BIN or locally installed Neutron Clang if clang is not already in PATH
@@ -327,6 +327,10 @@ build_and_stage mtk_qos "${MTK_SRC}/qos" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_DRAMC=m \
 	CONFIG_MTK_EMI=m \
 	EXTRA_CFLAGS="-DCONFIG_MTK_QOS_FRAMEWORK_MODULE=1 -DCONFIG_MTK_QOS_MT6893=1 -DCONFIG_MTK_TINYSYS_SSPM_V3=1 -DCONFIG_MTK_TINYSYS_SCMI_MODULE=1 -DCONFIG_MTK_DRAMC_MODULE=1 -DCONFIG_MTK_EMI_MODULE=1"
+
+# 2g-1. mtk_gpu_hal.ko (clean-room 83-export GPU HAL dispatcher)
+build_and_stage mtk_gpu_hal "${MTK_SRC}/gpu_hal" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_GPU_HAL=m
 
 # 2g-2. mtk_gpufreq_wrapper.ko (clean-room dispatcher with commit dedup; depends on mtk_gpu_hal)
 build_and_stage mtk_gpufreq_wrapper "${MTK_SRC}/gpufreq_wrapper" "${SYMVERS_DIR}/cumulative.symvers" \
