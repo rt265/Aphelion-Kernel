@@ -397,6 +397,14 @@
     },
     "name": "ged"
   },
+  "lenovohyperSched": {
+    "all_exports_count": 2,
+    "consumed_exports": {},
+    "depends": [],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "lenovohyperSched"
+  },
   "mali_kbase_mt6897_r44": {
     "all_exports_count": 160,
     "consumed_exports": {},
@@ -1212,6 +1220,21 @@
       "trace_event_reg": "0000000090ff28b4"
     },
     "name": "mtk_gpufreq_wrapper"
+  },
+  "mtk_perf_common": {
+    "all_exports_count": 2,
+    "consumed_exports": {},
+    "depends": [
+      "blocktag",
+      "cpufreq_sugov_ext",
+      "mtk-dvfsrc-helper",
+      "mtk_gpu_hal",
+      "mtk_qos",
+      "thermal_interface"
+    ],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "mtk_perf_common"
   },
   "mtk_qos": {
     "all_exports_count": 27,

@@ -46,8 +46,9 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,cpufreq_bouncing,cpuqos_v3,scheduler,mtk_core_ctl,powerhal_cpu_ctrl,touch_boost,\
-mtk_cm_mgr,mtk_cm_mgr_mt6897,mtk_qos,mtk_gpu_hal,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,fpsgo,frs,nt36532"
+TARGETS="cpufreq_sugov_ext,cpufreq_bouncing,cpuqos_v3,scheduler,lenovohyperSched,\
+mtk_core_ctl,powerhal_cpu_ctrl,mtk_perf_common,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,\
+mtk_qos,mtk_gpu_hal,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,fpsgo,frs,nt36532"
 IFS=, read -r -a NATIVE_TARGETS <<< "${TARGETS}"
 
 # Prefer explicit LLVM_BIN or locally installed Neutron Clang if clang is not already in PATH
@@ -277,6 +278,10 @@ build_and_stage scheduler "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symvers"
 	CONFIG_NONLINEAR_FREQ_CTL=y \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_NONLINEAR_FREQ_CTL=1 -DCONFIG_MTK_SCHEDULER_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1 -DCONFIG_MTK_EAS=1 -DCONFIG_MTK_CORE_PAUSE=1 -DCONFIG_MTK_GEARLESS_SUPPORT=1 -DCONFIG_MTK_LEAKAGE_AWARE_TEMP=1 -DCONFIG_MTK_NEWIDLE_BALANCE=1 -DCONFIG_MTK_OPP_CAP_INFO=1 -DCONFIG_MTK_OPP_MIN=1 -DCONFIG_MTK_SCHED_BIG_TASK_ROTATE=1 -DCONFIG_MTK_SCHED_FAST_LOAD_TRACKING=1 -DCONFIG_MTK_SCHED_GROUP_AWARE=1 -DCONFIG_MTK_SCHED_UPDOWN_MIGRATE=1 -DCONFIG_MTK_SCHED_VIP_TASK=1 -DCONFIG_MTK_THERMAL_AWARE_SCHEDULING=1 -DCONFIG_MTK_THERMAL_INTERFACE_MODULE=1"
 
+# 2a-2. lenovohyperSched.ko (clean-room UX scheduler arbiter, yields fair picker to scheduler.ko)
+build_and_stage lenovohyperSched "${MTK_SRC}/lenovo_hypersched" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_LENOVO_HYPER_SCHED=m
+
 # 2b. mtk_core_ctl.ko (depends on cpufreq_sugov_ext, scheduler, thermal_interface)
 build_and_stage mtk_core_ctl "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_CORE_CTL=m \
@@ -294,6 +299,10 @@ build_and_stage mtk_core_ctl "${MTK_SRC}/sched" "${SYMVERS_DIR}/cumulative.symve
 build_and_stage task_turbo "${MTK_SRC}/task_turbo" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_TASK_TURBO=m \
 	EXTRA_CFLAGS="-DCONFIG_MAX_NR_CPUS=8 -DCONFIG_MTK_TASK_TURBO_MODULE=1 -DCONFIG_MTK_CPUFREQ_SUGOV_EXT_MODULE=1"
+
+# 2c-4. mtk_perf_common.ko (clean-room perf tracker / boost arbiter)
+build_and_stage mtk_perf_common "${MTK_SRC}/perf_common" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_PERF_COMMON=m
 
 # 2d. touch_boost.ko (depends on scheduler, powerhal_cpu_ctrl, mtk_perf_ioctl, mtk_ioctl_touch_boost)
 build_and_stage touch_boost "${MTK_SRC}/touch_boost" "${SYMVERS_DIR}/cumulative.symvers" \

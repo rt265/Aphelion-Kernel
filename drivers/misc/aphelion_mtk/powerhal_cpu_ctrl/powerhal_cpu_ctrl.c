@@ -2,7 +2,7 @@
 /*
  * Clean-room MT6897 powerhal_cpu_ctrl bridge.
  * Owns ADPF callback fan-out, FPSGO boost notification, DSU sport mode,
- * and per-cluster freq_qos userlimit min/max clamps.
+ * and per-cluster freq_qos userlimit min/max clamps (via cpufreq policy notifier).
  */
 
 #include <linux/atomic.h>
@@ -33,6 +33,7 @@ EXPORT_SYMBOL_GPL(unregister_get_fpsgo_is_boosting_fp);
 static DEFINE_MUTEX(g_adpf_lock);
 static adpfCallback g_adpf_cbs[MAX_ADPF_CB];
 static struct _SESSION *g_sessions;
+static long g_last_target_ns[MAX_ADPF_SESS];
 
 static DEFINE_MUTEX(g_boost_lock);
 static bool g_adpf_enable = true;
@@ -45,11 +46,13 @@ static unsigned int g_dsu_sport_mode;
 struct cluster_qos_state {
 	struct freq_qos_request min_req;
 	struct freq_qos_request max_req;
+	unsigned int first_cpu;
 	unsigned int min_freq;
 	unsigned int max_freq;
 	bool active;
 };
 
+static DEFINE_MUTEX(g_qos_lock);
 static struct cluster_qos_state g_clusters[MAX_CLUSTERS];
 static int g_num_clusters;
 
@@ -122,11 +125,13 @@ static void ph_boost_get_cmd(int *cmd, int *value)
 
 static int ph_dsu_sport_mode(unsigned int mode)
 {
-	g_dsu_sport_mode = mode;
+	if (READ_ONCE(g_dsu_sport_mode) == mode)
+		return 0;
+	WRITE_ONCE(g_dsu_sport_mode, mode);
 	return cpufreq_set_cci_mode(mode);
 }
 
-static struct _SESSION *find_session_locked(unsigned int sid)
+static struct _SESSION *find_session_locked(unsigned int sid, int *out_idx)
 {
 	int i;
 
@@ -134,8 +139,11 @@ static struct _SESSION *find_session_locked(unsigned int sid)
 		return NULL;
 
 	for (i = 0; i < MAX_ADPF_SESS; i++) {
-		if (g_sessions[i].used == SESSION_USED && g_sessions[i].sid == sid)
+		if (g_sessions[i].used == SESSION_USED && g_sessions[i].sid == sid) {
+			if (out_idx)
+				*out_idx = i;
 			return &g_sessions[i];
+		}
 	}
 	return NULL;
 }
@@ -145,17 +153,18 @@ static int ph_adpf_create_session_hint(unsigned int sid, unsigned int tgid,
 				       int threadIds_size, long durationNanos)
 {
 	struct _SESSION *s = NULL;
-	int i, copy_n, ret = 0;
+	int i, idx = -1, copy_n, ret = 0;
 
 	if (!g_adpf_enable || !g_sessions)
 		return 0;
 
 	mutex_lock(&g_adpf_lock);
-	s = find_session_locked(sid);
+	s = find_session_locked(sid, &idx);
 	if (!s) {
 		for (i = 0; i < MAX_ADPF_SESS; i++) {
 			if (g_sessions[i].used == SESSION_UNUSED) {
 				s = &g_sessions[i];
+				idx = i;
 				break;
 			}
 		}
@@ -172,6 +181,7 @@ static int ph_adpf_create_session_hint(unsigned int sid, unsigned int tgid,
 	s->uid = uid;
 	s->used = SESSION_USED;
 	s->durationNanos = durationNanos;
+	g_last_target_ns[idx] = durationNanos;
 	copy_n = clamp(threadIds_size, 0, ADPF_MAX_THREAD);
 	if (threadIds && copy_n > 0)
 		memcpy(s->threadIds, threadIds, copy_n * sizeof(int));
@@ -185,22 +195,26 @@ static int ph_adpf_get_preferred_rate(long long *preferredRate)
 {
 	if (!preferredRate)
 		return -EINVAL;
-	/* 60Hz default preferred rate in ns (~16.67ms) */
-	*preferredRate = 16666666LL;
+	/* 120Hz preferred ADPF frame interval on TB373FU (~8.33ms) */
+	*preferredRate = 8333333LL;
 	return 0;
 }
 
 static int ph_adpf_update_work_duration(unsigned int sid, long targetDurationNanos)
 {
 	struct _SESSION *s;
-	int ret = 0;
+	int idx = -1, ret = 0;
 
 	mutex_lock(&g_adpf_lock);
-	s = find_session_locked(sid);
-	if (s) {
-		s->cmd = ADPF_UPDATE_TARGET_WORK_DURATION;
-		s->targetDurationNanos = targetDurationNanos;
-		ret = adpf_dispatch_locked(s);
+	s = find_session_locked(sid, &idx);
+	if (s && idx >= 0) {
+		/* Dedup identical target duration writes */
+		if (g_last_target_ns[idx] != targetDurationNanos) {
+			g_last_target_ns[idx] = targetDurationNanos;
+			s->cmd = ADPF_UPDATE_TARGET_WORK_DURATION;
+			s->targetDurationNanos = targetDurationNanos;
+			ret = adpf_dispatch_locked(s);
+		}
 	}
 	mutex_unlock(&g_adpf_lock);
 	return ret;
@@ -211,14 +225,16 @@ static int ph_adpf_report_actual_work_duration(unsigned int sid,
 					       int work_duration_size)
 {
 	struct _SESSION *s;
-	int ret = 0;
+	int n, ret = 0;
 
-	(void)workDuration;
 	mutex_lock(&g_adpf_lock);
-	s = find_session_locked(sid);
+	s = find_session_locked(sid, NULL);
 	if (s) {
+		n = clamp(work_duration_size, 0, ADPF_MAX_THREAD);
 		s->cmd = ADPF_REPORT_ACTUAL_WORK_DURATION;
-		s->work_duration_size = clamp(work_duration_size, 0, ADPF_MAX_THREAD);
+		s->work_duration_size = n;
+		if (workDuration && n > 0)
+			s->durationNanos = workDuration[n - 1].durationNanos;
 		ret = adpf_dispatch_locked(s);
 	}
 	mutex_unlock(&g_adpf_lock);
@@ -228,16 +244,18 @@ static int ph_adpf_report_actual_work_duration(unsigned int sid,
 static int ph_adpf_simple_cmd(unsigned int sid, unsigned int cmd, int hint)
 {
 	struct _SESSION *s;
-	int ret = 0;
+	int idx = -1, ret = 0;
 
 	mutex_lock(&g_adpf_lock);
-	s = find_session_locked(sid);
+	s = find_session_locked(sid, &idx);
 	if (s) {
 		s->cmd = cmd;
 		s->hint = hint;
 		ret = adpf_dispatch_locked(s);
-		if (cmd == ADPF_CLOSE)
+		if (cmd == ADPF_CLOSE && idx >= 0) {
 			s->used = SESSION_UNUSED;
+			g_last_target_ns[idx] = 0;
+		}
 	}
 	mutex_unlock(&g_adpf_lock);
 	return ret;
@@ -254,7 +272,7 @@ static int ph_adpf_set_threads(unsigned int sid, int *threadIds, int threadIds_s
 	int copy_n, ret = 0;
 
 	mutex_lock(&g_adpf_lock);
-	s = find_session_locked(sid);
+	s = find_session_locked(sid, NULL);
 	if (s) {
 		copy_n = clamp(threadIds_size, 0, ADPF_MAX_THREAD);
 		if (threadIds && copy_n > 0)
@@ -267,35 +285,66 @@ static int ph_adpf_set_threads(unsigned int sid, int *threadIds, int threadIds_s
 	return ret;
 }
 
+static void attach_policy_qos(struct cpufreq_policy *pol)
+{
+	int i;
+
+	if (!pol)
+		return;
+
+	mutex_lock(&g_qos_lock);
+	for (i = 0; i < g_num_clusters; i++) {
+		if (g_clusters[i].first_cpu == pol->cpu) {
+			mutex_unlock(&g_qos_lock);
+			return;
+		}
+	}
+	if (g_num_clusters >= MAX_CLUSTERS) {
+		mutex_unlock(&g_qos_lock);
+		return;
+	}
+	i = g_num_clusters;
+	if (!freq_qos_add_request(&pol->constraints, &g_clusters[i].min_req,
+				  FREQ_QOS_MIN, pol->cpuinfo.min_freq) &&
+	    !freq_qos_add_request(&pol->constraints, &g_clusters[i].max_req,
+				  FREQ_QOS_MAX, pol->cpuinfo.max_freq)) {
+		g_clusters[i].first_cpu = pol->cpu;
+		g_clusters[i].min_freq = pol->cpuinfo.min_freq;
+		g_clusters[i].max_freq = pol->cpuinfo.max_freq;
+		g_clusters[i].active = true;
+		g_num_clusters++;
+	} else {
+		freq_qos_remove_request(&g_clusters[i].min_req);
+	}
+	mutex_unlock(&g_qos_lock);
+}
+
+static int ph_cpufreq_policy_cb(struct notifier_block *nb,
+				unsigned long event, void *data)
+{
+	if (event == CPUFREQ_CREATE_POLICY)
+		attach_policy_qos((struct cpufreq_policy *)data);
+	return NOTIFY_OK;
+}
+
+static struct notifier_block g_cpufreq_nb = {
+	.notifier_call = ph_cpufreq_policy_cb,
+};
+
 static void init_cluster_qos(void)
 {
-	int cpu, cid = 0;
+	int cpu;
 	struct cpufreq_policy *pol;
 
 	for_each_possible_cpu(cpu) {
-		if (cid >= MAX_CLUSTERS)
-			break;
 		pol = cpufreq_cpu_get(cpu);
 		if (!pol)
 			continue;
-		if (pol->cpu == cpu) {
-			if (!freq_qos_add_request(&pol->constraints,
-						  &g_clusters[cid].min_req,
-						  FREQ_QOS_MIN, pol->cpuinfo.min_freq) &&
-			    !freq_qos_add_request(&pol->constraints,
-						  &g_clusters[cid].max_req,
-						  FREQ_QOS_MAX, pol->cpuinfo.max_freq)) {
-				g_clusters[cid].min_freq = pol->cpuinfo.min_freq;
-				g_clusters[cid].max_freq = pol->cpuinfo.max_freq;
-				g_clusters[cid].active = true;
-				cid++;
-			} else {
-				freq_qos_remove_request(&g_clusters[cid].min_req);
-			}
-		}
+		if (pol->cpu == cpu)
+			attach_policy_qos(pol);
 		cpufreq_cpu_put(pol);
 	}
-	g_num_clusters = cid;
+	cpufreq_register_notifier(&g_cpufreq_nb, CPUFREQ_POLICY_NOTIFIER);
 }
 
 static int adpf_en_show(struct seq_file *m, void *v)
@@ -362,9 +411,12 @@ static int perfserv_freq_show(struct seq_file *m, void *v)
 {
 	int i;
 
+	mutex_lock(&g_qos_lock);
 	for (i = 0; i < g_num_clusters; i++)
-		seq_printf(m, "cluster %d min:%u max:%u\n",
-			   i, g_clusters[i].min_freq, g_clusters[i].max_freq);
+		seq_printf(m, "cluster %d (cpu%u) min:%u max:%u\n",
+			   i, g_clusters[i].first_cpu,
+			   g_clusters[i].min_freq, g_clusters[i].max_freq);
+	mutex_unlock(&g_qos_lock);
 	return 0;
 }
 
@@ -383,9 +435,12 @@ static ssize_t perfserv_freq_write(struct file *file, const char __user *buf,
 
 	if (sscanf(kbuf, "%d %u %u", &cid, &min_f, &max_f) != 3)
 		return -EINVAL;
-	if (cid < 0 || cid >= g_num_clusters || !g_clusters[cid].active)
-		return -EINVAL;
 
+	mutex_lock(&g_qos_lock);
+	if (cid < 0 || cid >= g_num_clusters || !g_clusters[cid].active) {
+		mutex_unlock(&g_qos_lock);
+		return -EINVAL;
+	}
 	if (min_f > 0) {
 		g_clusters[cid].min_freq = min_f;
 		freq_qos_update_request(&g_clusters[cid].min_req, min_f);
@@ -394,6 +449,7 @@ static ssize_t perfserv_freq_write(struct file *file, const char __user *buf,
 		g_clusters[cid].max_freq = max_f;
 		freq_qos_update_request(&g_clusters[cid].max_req, max_f);
 	}
+	mutex_unlock(&g_qos_lock);
 	return count;
 }
 
@@ -443,7 +499,7 @@ static int __init powerhal_cpu_ctrl_init(void)
 		}
 	}
 
-	pr_info("powerhal_cpu_ctrl: clean-room init (clusters=%d, adpf=%d)\n",
+	pr_info("powerhal_cpu_ctrl: active bridge init (clusters=%d, adpf=%d)\n",
 		g_num_clusters, g_adpf_enable);
 	return 0;
 }
@@ -451,6 +507,8 @@ static int __init powerhal_cpu_ctrl_init(void)
 static void __exit powerhal_cpu_ctrl_exit(void)
 {
 	int i;
+
+	cpufreq_unregister_notifier(&g_cpufreq_nb, CPUFREQ_POLICY_NOTIFIER);
 
 	if (g_proc_ctrl)
 		remove_proc_subtree("cpu_ctrl", g_proc_root);
@@ -472,12 +530,15 @@ static void __exit powerhal_cpu_ctrl_exit(void)
 	powerhal_adpf_sent_hint_fp = NULL;
 	powerhal_adpf_set_threads_fp = NULL;
 
+	mutex_lock(&g_qos_lock);
 	for (i = 0; i < g_num_clusters; i++) {
 		if (g_clusters[i].active) {
 			freq_qos_remove_request(&g_clusters[i].min_req);
 			freq_qos_remove_request(&g_clusters[i].max_req);
+			g_clusters[i].active = false;
 		}
 	}
+	mutex_unlock(&g_qos_lock);
 
 	kfree(g_sessions);
 	g_sessions = NULL;
@@ -488,4 +549,4 @@ module_exit(powerhal_cpu_ctrl_exit);
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Aphelion");
-MODULE_DESCRIPTION("MT6897 clean-room powerhal_cpu_ctrl & ADPF bridge");
+MODULE_DESCRIPTION("MT6897 active powerhal_cpu_ctrl & ADPF arbiter");
