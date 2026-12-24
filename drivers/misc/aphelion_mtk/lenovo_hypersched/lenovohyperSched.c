@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Clean-room Lenovo lenovohyperSched replacement.
- * Preserves /proc/lenovo_hyperschedule/* interfaces and exports while
+ * Preserves /proc/lenovo_hyperschedule interfaces and exports while
  * letting Aphelion's native scheduler.ko + BORE + powerhal_cpu_ctrl own
  * fair task placement without a competing replace_next_task_fair hook.
  */
