@@ -13,7 +13,7 @@ This directory contains technical documentation, feature specifications, build i
 
 - **Target Device:** Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 (TB373FU / TB375FC)
 - **SoC:** MediaTek MT6897 (Dimensity 8300)
-- **Base Kernel:** Google Android Common Kernel (ACK) `android14-6.1-lts` (Linux 6.1.195) 
+- **Base Kernel:** Google Android Common Kernel (ACK) `android14-6.1-lts` (Linux 6.1.196) 
 - **Architecture:** ARM64 (`aarch64`)
 - **KMI Compliance:** Strict adherence to Android 14 GKI Kernel Module Interface (KMI). Core exported structs in `include/linux/` remain unmodified; custom state overlays use approved `ANDROID_KABI_RESERVE` fields to guarantee full compatibility with stock OEM/vendor prebuilt modules (`.ko`).
 - **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git with PGO+BOLT+LTO+O3) with `LLVM=1`.

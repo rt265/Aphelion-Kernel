@@ -31,7 +31,7 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 | --- | --- |
 | Target Device | Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 (TB373FU / TB375FC / MT6897 / Dimensity 8300) |
 | Architecture | ARMv9 ARM64 (`aarch64`) |
-| Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.195 LTS) |
+| Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.196 LTS) |
 | Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, LTO+Polly+PGO+BOLT+O3) |
 | Status | Verified on-device (TB375FC); Build-verified with Neutron Clang `06092026` |
 | Active Display Mode | 1840 x 2944 @ 144.0 Hz |

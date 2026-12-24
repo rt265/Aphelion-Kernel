@@ -70,7 +70,7 @@ fi
 
 # 2. Stable build identity preserves the known-good vermagic and reproducibility.
 #    CONFIG_LOCALVERSION is "-aphelion-v1.9.0-nightly"; setting LOCALVERSION=+ forces
-#    the release suffix "6.1.195-aphelion-v1.9.0-nightly+" regardless of tags.
+#    the release suffix "6.1.196-aphelion-v1.9.0-nightly+" regardless of tags.
 export LOCALVERSION="+"
 export TZ='UTC'
 export KBUILD_BUILD_USER='builder'

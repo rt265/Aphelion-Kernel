@@ -4,9 +4,9 @@ All notable changes, architectural improvements, and release notes for the **Aph
 
 ---
 
-## [v1.9.0-nightly] - 2026-12-21 — Unreleased (Linux 6.1.195)
+## [v1.9.0-nightly] - 2026-12-21 — Unreleased (Linux 6.1.196)
 
-- **Kernel baseline:** updated to Google ACK `android14-6.1-lts` Linux **6.1.195**.
+- **Kernel baseline:** updated to Google ACK `android14-6.1-lts` Linux **6.1.196**.
 - **Toolchain:** migrated from AOSP Clang 17 to pinned **Neutron Clang 06092026** (LLVM 24.0.0git) across CI, scripts, and documentation; CI verifies the toolchain archive SHA-256 and compiler version and caches toolchain/ccache/ThinLTO separately.
 - **ARM64 tuning:** target ARMv9-A and tune for Cortex-A715, plus `clear_page()` alignment and copy prefetch tweaks.
 - **MT6897 native module stack:** self-contained 3-pass build embeds 6 source-built modules (`cpufreq_sugov_ext`, `scheduler`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `nt36532`) into the boot `Image` with stock fallback and per-module ABI audits; scheduler/GED/FPSGO/Mali/nt36532 bug fixes and 144 Hz tuning.

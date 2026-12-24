@@ -5,7 +5,7 @@
 - **Host OS:** Windows with WSL 2 (Ubuntu 22.04+) or Linux x86-64.
 - **Filesystem Rule:** All kernel sources and compilation output directories MUST reside on native ext4 (for example `$HOME/Aphelion-Kernel` and `$HOME/Aphelion-Kernel-out`). Never compile across `/mnt/c/`.
 - **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git, built from LLVM main with LTO/Polly/PGO/BOLT/O3), installed at `~/toolchains/neutron-clang`. Do not substitute another compiler for release builds.
-- **Kernel baseline:** Linux `6.1.195`, arm64 GKI/ACK (`android14-6.1-lts`) tree. `KernelSU` (BakaSU) is the only git submodule pinned in `.gitmodules`; `Baseband-guard` is vendored in-tree.
+- **Kernel baseline:** Linux `6.1.196`, arm64 GKI/ACK (`android14-6.1-lts`) tree. `KernelSU` (BakaSU) is the only git submodule pinned in `.gitmodules`; `Baseband-guard` is vendored in-tree.
 
 Install the pinned Neutron Clang toolchain (archive SHA-256 `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`):
 
@@ -25,8 +25,8 @@ rm -f "$archive"
 The current Aphelion release identity is:
 
 ```text
-UTS_RELEASE = 6.1.195-aphelion-v1.9.0-nightly+
-vermagic    = 6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64
+UTS_RELEASE = 6.1.196-aphelion-v1.9.0-nightly+
+vermagic    = 6.1.196-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64
 ```
 
 `CONFIG_LOCALVERSION` in `arch/arm64/configs/aphelion_defconfig` is
@@ -198,11 +198,11 @@ local builds, run it manually against `out/` before packaging or releasing.
 Pinned read-only baselines in `android/`:
 
 - `android/kmi_baseline_v1.9.0-nightly.symvers` — `vmlinux.symvers` baseline
-  for `6.1.195-aphelion-v1.9.0-nightly+` (16,366 symbols; SHA-256
-  `90257ec5499c8566210f9b99ba51f84928a44ca0b4d6bfefc31dfaf7f8ea67c8`).
+  for `6.1.196-aphelion-v1.9.0-nightly+` (16,369 symbols; SHA-256
+  `78f3bcf29c265dcb4685e70244b58510e440988e8d56fd929b45fae44ae7f3ea`).
 - `android/kmi_baseline_v1.9.0-nightly.vermagic` — vermagic line
-  (`6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64`;
-  SHA-256 `0f53532d45c696d383f990babe5aa1ffdd1d4ef944e388e0b18eaaa33a65b330`).
+  (`6.1.196-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64`;
+  SHA-256 `08e127410ee5585c49beda062917572cbd9cd40250adb9a681cecf5a01c9927d`).
 - `android/kmi_baseline_v1.8.0.symvers` and `.vermagic` — historical v1.8.0
   (`6.1.183-aphelion-v1.8.0+`) baselines retained for reference only.
 - `android/abi_gki_aarch64` and `android/abi_gki_aarch64_mtk` — KMI symbol lists.
@@ -318,7 +318,7 @@ test keys (Section 2 and `Documentation/releases/testkey_rsa2048.pem`).
   - `package_ak3` step (only when `mode == flashable`): packages
     `ci-out/artifacts/anykernel3/Aphelion-Kernel-<rel_tag>-<commit12>-MT6897.zip`
     where `<rel_tag>` is derived from `EXPECTED_RELEASE` (for example
-    `6.1.195-aphelion-v1.9.0-nightly+` → `v1.9.0-nightly`), verifies its
+    `6.1.196-aphelion-v1.9.0-nightly+` → `v1.9.0-nightly`), verifies its
     `.sha256` sidecar.
   - Stages `Image`, `.config` (as `kernel.config`) and `build-info.txt` in
     `ci-out/artifacts/kernel/` with a `SHA256SUMS` file.
@@ -406,8 +406,8 @@ verifies it:
 scripts/build_anykernel_zip.sh \
   --image out/arch/arm64/boot/Image \
   --output dist/aphelion-kernel.zip \
-  --expected-release 6.1.195-aphelion-v1.9.0-nightly+ \
-  --expected-vermagic "6.1.195-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64" \
+  --expected-release 6.1.196-aphelion-v1.9.0-nightly+ \
+  --expected-vermagic "6.1.196-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64" \
   --anykernel3-archive /path/to/AnyKernel3-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1.tar.gz
 ```
 
