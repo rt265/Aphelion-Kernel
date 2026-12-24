@@ -331,7 +331,7 @@ static struct notifier_block g_cpufreq_nb = {
 	.notifier_call = ph_cpufreq_policy_cb,
 };
 
-static void init_cluster_qos(void)
+static void attach_existing_policies(void)
 {
 	int cpu;
 	struct cpufreq_policy *pol;
@@ -344,6 +344,11 @@ static void init_cluster_qos(void)
 			attach_policy_qos(pol);
 		cpufreq_cpu_put(pol);
 	}
+}
+
+static void init_cluster_qos(void)
+{
+	attach_existing_policies();
 	cpufreq_register_notifier(&g_cpufreq_nb, CPUFREQ_POLICY_NOTIFIER);
 }
 
@@ -411,6 +416,9 @@ static int perfserv_freq_show(struct seq_file *m, void *v)
 {
 	int i;
 
+	if (READ_ONCE(g_num_clusters) == 0)
+		attach_existing_policies();
+
 	mutex_lock(&g_qos_lock);
 	for (i = 0; i < g_num_clusters; i++)
 		seq_printf(m, "cluster %d (cpu%u) min:%u max:%u\n",
@@ -435,6 +443,9 @@ static ssize_t perfserv_freq_write(struct file *file, const char __user *buf,
 
 	if (sscanf(kbuf, "%d %u %u", &cid, &min_f, &max_f) != 3)
 		return -EINVAL;
+
+	if (READ_ONCE(g_num_clusters) == 0)
+		attach_existing_policies();
 
 	mutex_lock(&g_qos_lock);
 	if (cid < 0 || cid >= g_num_clusters || !g_clusters[cid].active) {

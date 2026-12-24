@@ -1065,11 +1065,17 @@ static int sugov_init(struct cpufreq_policy *policy)
 	{
 		unsigned int delay_us = cpufreq_policy_transition_delay_us(policy);
 
-		/* Aphelion: asymmetric rate limit for snappy ramp-up and
-		 * damped down-scaling across 144 Hz frame intervals.
+		/* Aphelion: cluster-aware asymmetric rate limits:
+		 * - Little cluster (cpu0): fast down-scale (2ms) for idle battery
+		 * - Big/Prime clusters (cpu4/7): 250us fast ramp + 10ms hold across 120Hz frames
 		 */
-		tunables->up_rate_limit_us = min(delay_us, 500U);
-		tunables->down_rate_limit_us = max(delay_us, 4000U);
+		if (policy->cpu >= 4) {
+			tunables->up_rate_limit_us = min(delay_us, 250U);
+			tunables->down_rate_limit_us = max(delay_us, 10000U);
+		} else {
+			tunables->up_rate_limit_us = min(delay_us, 500U);
+			tunables->down_rate_limit_us = max(delay_us, 2000U);
+		}
 	}
 
 	policy->governor_data = sg_policy;
