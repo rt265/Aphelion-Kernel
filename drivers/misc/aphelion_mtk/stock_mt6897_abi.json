@@ -272,6 +272,14 @@
     },
     "name": "cpuqos_v3"
   },
+  "extend_reclaim": {
+    "all_exports_count": 0,
+    "consumed_exports": {},
+    "depends": [],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "extend_reclaim"
+  },
   "fpsgo": {
     "all_exports_count": 0,
     "consumed_exports": {},
@@ -404,6 +412,21 @@
     "import_ns": [],
     "kcfi": {},
     "name": "lenovohyperSched"
+  },
+  "load_track": {
+    "all_exports_count": 2,
+    "consumed_exports": {
+      "reg_loading_tracking_sp": [
+        "uload_ind"
+      ],
+      "unreg_loading_tracking_sp": [
+        "uload_ind"
+      ]
+    },
+    "depends": [],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "load_track"
   },
   "mali_kbase_mt6897_r44": {
     "all_exports_count": 160,
@@ -1221,6 +1244,48 @@
     },
     "name": "mtk_gpufreq_wrapper"
   },
+  "mtk_ioctl_powerhal": {
+    "all_exports_count": 11,
+    "consumed_exports": {
+      "boost_get_cmd_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_close_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_create_session_hint_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_get_hint_session_preferred_rate_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_pause_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_report_actual_work_duration_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_resume_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_sent_hint_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_set_threads_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_adpf_update_work_duration_fp": [
+        "powerhal_cpu_ctrl"
+      ],
+      "powerhal_dsu_sport_mode_fp": [
+        "powerhal_cpu_ctrl"
+      ]
+    },
+    "depends": [],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "mtk_ioctl_powerhal"
+  },
   "mtk_perf_common": {
     "all_exports_count": 2,
     "consumed_exports": {},
@@ -1475,5 +1540,15 @@
       "trace_event_reg": "0000000090ff28b4"
     },
     "name": "touch_boost"
+  },
+  "uload_ind": {
+    "all_exports_count": 0,
+    "consumed_exports": {},
+    "depends": [
+      "load_track"
+    ],
+    "import_ns": [],
+    "kcfi": {},
+    "name": "uload_ind"
   }
 }

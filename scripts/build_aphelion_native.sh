@@ -46,7 +46,8 @@ done
 
 STAGE_DIR="${OUT}/native_mods"
 SYMVERS_DIR="${OUT}/vendor_symvers"
-TARGETS="cpufreq_sugov_ext,cpufreq_bouncing,cpuqos_v3,scheduler,lenovohyperSched,\
+TARGETS="cpufreq_sugov_ext,cpufreq_bouncing,cpuqos_v3,load_track,uload_ind,extend_reclaim,\
+scheduler,lenovohyperSched,\
 mtk_core_ctl,powerhal_cpu_ctrl,mtk_perf_common,touch_boost,mtk_cm_mgr,mtk_cm_mgr_mt6897,\
 mtk_qos,mtk_gpu_hal,mtk_gpu_qos,ged,mali_kbase_mt6897_r44,mtk_fpsgo,fpsgo,frs,nt36532"
 IFS=, read -r -a NATIVE_TARGETS <<< "${TARGETS}"
@@ -252,6 +253,19 @@ build_and_stage cpuqos_v3 "${MTK_SRC}/cpuqos_v3" "${SYMVERS_DIR}/cumulative.symv
 # 2c-2. cpufreq_bouncing.ko (standalone clean-room anti-bounce limiter)
 build_and_stage cpufreq_bouncing "${MTK_SRC}/cpufreq_bouncing" "${SYMVERS_DIR}/cumulative.symvers" \
 	CONFIG_MTK_CPUFREQ_BOUNCING=m
+
+# 2c-2b. load_track.ko + uload_ind.ko + extend_reclaim.ko + mtk_ioctl_powerhal.ko
+build_and_stage load_track "${MTK_SRC}/load_track" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_LOAD_TRACK=m
+
+build_and_stage uload_ind "${MTK_SRC}/uload_ind" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_ULOAD_IND=m
+
+build_and_stage extend_reclaim "${MTK_SRC}/extend_reclaim" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_EXTEND_RECLAIM=m
+
+build_and_stage mtk_ioctl_powerhal "${MTK_SRC}/ioctl_powerhal" "${SYMVERS_DIR}/cumulative.symvers" \
+	CONFIG_MTK_IOCTL_POWERHAL=m
 
 # 2c-3. powerhal_cpu_ctrl.ko (clean-room ADPF + freq_qos + DSU sport mode bridge)
 build_and_stage powerhal_cpu_ctrl "${MTK_SRC}/powerhal_cpu_ctrl" "${SYMVERS_DIR}/cumulative.symvers" \
