@@ -34,6 +34,7 @@ static DEFINE_MUTEX(g_adpf_lock);
 static adpfCallback g_adpf_cbs[MAX_ADPF_CB];
 static struct _SESSION *g_sessions;
 static long g_last_target_ns[MAX_ADPF_SESS];
+static bool g_adpf_below_target[MAX_ADPF_SESS];
 
 static DEFINE_MUTEX(g_boost_lock);
 static bool g_adpf_enable = true;
@@ -182,6 +183,7 @@ static int ph_adpf_create_session_hint(unsigned int sid, unsigned int tgid,
 	s->used = SESSION_USED;
 	s->durationNanos = durationNanos;
 	g_last_target_ns[idx] = durationNanos;
+	g_adpf_below_target[idx] = false;
 	copy_n = clamp(threadIds_size, 0, ADPF_MAX_THREAD);
 	if (threadIds && copy_n > 0)
 		memcpy(s->threadIds, threadIds, copy_n * sizeof(int));
@@ -211,6 +213,7 @@ static int ph_adpf_update_work_duration(unsigned int sid, long targetDurationNan
 		/* Dedup identical target duration writes */
 		if (g_last_target_ns[idx] != targetDurationNanos) {
 			g_last_target_ns[idx] = targetDurationNanos;
+			g_adpf_below_target[idx] = false;
 			s->cmd = ADPF_UPDATE_TARGET_WORK_DURATION;
 			s->targetDurationNanos = targetDurationNanos;
 			ret = adpf_dispatch_locked(s);
@@ -240,10 +243,21 @@ static int ph_adpf_report_actual_work_duration(unsigned int sid,
 		}
 		if (idx >= 0)
 			target_ns = g_last_target_ns[idx];
-		/* Skip redundant boost dispatch when frame finished with >=20% headroom. */
+		/*
+		 * Edge-triggered <80% headroom gating: forward the first
+		 * below-target report so scheduler drops clocks on heavy->light
+		 * transitions, then suppress consecutive duplicate reports.
+		 */
 		if (!(target_ns > 0 && actual_ns > 0 &&
-		      actual_ns < (target_ns - (target_ns / 5))))
+		      actual_ns < (target_ns - (target_ns / 5)))) {
+			if (idx >= 0)
+				g_adpf_below_target[idx] = false;
 			ret = adpf_dispatch_locked(s);
+		} else if (idx < 0 || !g_adpf_below_target[idx]) {
+			if (idx >= 0)
+				g_adpf_below_target[idx] = true;
+			ret = adpf_dispatch_locked(s);
+		}
 	}
 	mutex_unlock(&g_adpf_lock);
 	return ret;
@@ -263,6 +277,7 @@ static int ph_adpf_simple_cmd(unsigned int sid, unsigned int cmd, int hint)
 		if (cmd == ADPF_CLOSE && idx >= 0) {
 			s->used = SESSION_UNUSED;
 			g_last_target_ns[idx] = 0;
+			g_adpf_below_target[idx] = false;
 		}
 	}
 	mutex_unlock(&g_adpf_lock);

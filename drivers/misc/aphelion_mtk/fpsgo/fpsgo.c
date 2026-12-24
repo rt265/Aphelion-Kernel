@@ -9,6 +9,8 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
 #include <linux/spinlock.h>
 
 extern int (*fpsgo_rl_create_render_in_list_fp)(int pid, unsigned long long bufID);
@@ -133,6 +135,51 @@ static void aphelion_set_last_target_t(int pid, unsigned long long bufId,
 	spin_unlock_irqrestore(&g_slot_lock, flags);
 }
 
+static struct proc_dir_entry *g_fpsgo_proc;
+
+static int fpsgo_proc_show(struct seq_file *m, void *v)
+{
+	struct fpsgo_slot snap[MAX_FPSGO_SLOTS];
+	unsigned long flags;
+	int i, active = 0;
+
+	spin_lock_irqsave(&g_slot_lock, flags);
+	memcpy(snap, g_slots, sizeof(snap));
+	spin_unlock_irqrestore(&g_slot_lock, flags);
+
+	for (i = 0; i < MAX_FPSGO_SLOTS; i++) {
+		if (snap[i].used)
+			active++;
+	}
+
+	seq_printf(m, "quota_smooth=%d active_slots=%d creates=%lld deletes=%lld quota_updates=%lld\n",
+		   READ_ONCE(quota_smooth) ? 1 : 0, active,
+		   atomic64_read(&g_render_creates),
+		   atomic64_read(&g_render_deletes),
+		   atomic64_read(&g_quota_updates));
+
+	for (i = 0; i < MAX_FPSGO_SLOTS; i++) {
+		if (!snap[i].used)
+			continue;
+		seq_printf(m, "pid=%d buf_id=%llu ema_quota=%d target_fps=%u last_target_ns=%llu\n",
+			   snap[i].pid, snap[i].buf_id, snap[i].ema_quota,
+			   snap[i].target_fps, snap[i].last_target_ns);
+	}
+	return 0;
+}
+
+static int fpsgo_proc_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, fpsgo_proc_show, NULL);
+}
+
+static const struct proc_ops fpsgo_proc_ops = {
+	.proc_open = fpsgo_proc_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+
 static int __init fpsgo_leaf_init(void)
 {
 	fpsgo_rl_create_render_in_list_fp = aphelion_rl_create;
@@ -140,6 +187,7 @@ static int __init fpsgo_leaf_init(void)
 	fpsgo_set_last_quota_fp = aphelion_set_last_quota;
 	fpsgo_set_last_quota_fps_ori_fp = aphelion_set_last_quota_fps_ori;
 	fpsgo_set_last_target_t_fp = aphelion_set_last_target_t;
+	g_fpsgo_proc = proc_create("fpsgo_aphelion", 0444, NULL, &fpsgo_proc_ops);
 	pr_info("fpsgo: active leaf tracker attached to mtk_fpsgo (quota_smooth=%d)\n",
 		quota_smooth);
 	return 0;
@@ -147,6 +195,8 @@ static int __init fpsgo_leaf_init(void)
 
 static void __exit fpsgo_leaf_exit(void)
 {
+	if (g_fpsgo_proc)
+		remove_proc_entry("fpsgo_aphelion", NULL);
 	fpsgo_rl_create_render_in_list_fp = NULL;
 	fpsgo_rl_delete_render_info_fp = NULL;
 	fpsgo_set_last_quota_fp = NULL;
