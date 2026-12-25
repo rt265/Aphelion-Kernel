@@ -21,7 +21,7 @@ All notable changes, architectural improvements, and release notes for the **Aph
 - **`powerhal_cpu_ctrl` / FPSGO:** fixed `freq_qos_add_request()` return check (eliminating live `kernel/power/qos.c` `WARN()`), edge-triggered ADPF `<80%` headroom gating, and read-only `/proc/fpsgo_aphelion` render-slot/EMA quota telemetry.
 
 ### Touch & Stylus (`driver/nt36xxx.c`)
-- Hardened Novatek NT36532 driver with permanent wake diag-mode reset (`TEST_MODE_2 → NORMAL_MODE → HOST_READY`), activity-gated periodic recalibration with palm rejection, pen-exit refresh (`nvt_rek_schedule(250)`), and bounded contact/pen release after **3** consecutive awake `XFER_ERROR` frames.
+- Hardened Novatek NT36532 driver with permanent wake diag-mode reset (`TEST_MODE_2 → NORMAL_MODE → HOST_READY`), activity-gated recalibration (event-driven by default; optional periodic `rek_interval_ms` with palm rejection), pen-exit refresh (`nvt_rek_schedule(250)`), and bounded contact/pen release after **3** consecutive awake `XFER_ERROR` frames.
 - Controller health watchdog with read-only `/proc/nvt_health` diagnostics and RT SPI message pump (`spi-mt65xx`) for deterministic touch/stylus latency.
 
 ### Memory, ZRAM & Compression

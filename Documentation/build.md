@@ -4,7 +4,7 @@
 
 - **Host OS:** Windows with WSL 2 (Ubuntu 22.04+) or Linux x86-64.
 - **Filesystem Rule:** All kernel sources and compilation output directories MUST reside on native ext4 (for example `$HOME/Aphelion-Kernel` and `$HOME/Aphelion-Kernel-out`). Never compile across `/mnt/c/`.
-- **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git, built from LLVM main with LTO/Polly/PGO/BOLT/O3), installed at `~/toolchains/neutron-clang`. Do not substitute another compiler for release builds.
+- **Toolchain:** [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git), installed at `~/toolchains/neutron-clang`; release builds use ThinLTO + ccache with `-march=armv9-a -mtune=cortex-a715`. Do not substitute another compiler for release builds.
 - **Kernel baseline:** Linux `6.1.196`, arm64 GKI/ACK (`android14-6.1-lts`) tree. `KernelSU` (BakaSU) is the only git submodule pinned in `.gitmodules`; `Baseband-guard` is vendored in-tree.
 
 Install the pinned Neutron Clang toolchain (archive SHA-256 `531083928c8e37f6b31e324dbfd0b5a8323f989b1c57ff2c1368b889b5b1bd30`):
@@ -87,7 +87,7 @@ key, certificate or `scripts/sign-file` is missing.
 ## 3. Compilation Commands
 
 The primary build is the 3-pass native module workflow
-(`scripts/build_aphelion_native.sh`), which produces an `Image` with all 6
+(`scripts/build_aphelion_native.sh`), which produces an `Image` with all 23
 source-built MT6897 modules embedded (boot.img-only, no vendor_boot/vendor_dlkm
 edits):
 
@@ -107,11 +107,13 @@ The three passes are:
 
 1. **Pass 1:** Configure and build base `vmlinux.o` + `Module.symvers` with
    `CONFIG_APHELION_NATIVE_MODS=y` and an empty embedded-module directory.
-2. **Pass 2:** Build the 12 replacement modules out-of-tree against Pass 1 —
-   `cpufreq_sugov_ext`, `scheduler`, `mtk_core_ctl`, `touch_boost`,
-   `mtk_cm_mgr`, `mtk_cm_mgr_mt6897`, `mtk_qos`, `ged`,
-   `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `frs`, `nt36532` — then audit each
-   module against the stock Lenovo
+2. **Pass 2:** Build the 23 replacement modules out-of-tree against Pass 1 —
+   `cpufreq_sugov_ext`, `cpufreq_bouncing`, `cpuqos_v3`, `load_track`,
+   `uload_ind`, `extend_reclaim`, `scheduler`, `lenovohyperSched`,
+   `mtk_core_ctl`, `powerhal_cpu_ctrl`, `mtk_perf_common`, `touch_boost`,
+   `mtk_cm_mgr`, `mtk_cm_mgr_mt6897`, `mtk_qos`, `mtk_gpu_hal`,
+   `mtk_gpu_qos`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `fpsgo`,
+   `frs`, `nt36532` — then audit each module against the stock Lenovo
    6.1.138 ABI manifest (`drivers/misc/aphelion_mtk/stock_mt6897_abi.json`)
    via `scripts/audit_native_mod.py`, strip debug info, sign with the
    configured `CONFIG_MODULE_SIG_KEY`/`certs/signing_key.x509`, and compress

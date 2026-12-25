@@ -32,7 +32,7 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 | Target Device | Lenovo Idea Tab Pro / XiaoXin Pad Pro 12.7 2025 (TB373FU / TB375FC / MT6897 / Dimensity 8300) |
 | Architecture | ARMv9 ARM64 (`aarch64`) |
 | Base Tree | Google ACK `android14-6.1-lts` (Linux 6.1.196 LTS) |
-| Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git, LTO+Polly+PGO+BOLT+O3) |
+| Toolchain | [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` (LLVM 24.0.0git; ThinLTO + ccache; `-march=armv9-a -mtune=cortex-a715`) |
 | Status | Verified on-device (TB375FC); Build-verified with Neutron Clang `06092026` |
 | Active Display Mode | 1840 x 2944 @ 144.0 Hz |
 | Build Outputs | CI: AnyKernel3 ZIP (`flashable`) and raw `Image` + config (`flashable`/`image_only`); local `scripts/build_and_release.sh`: 64 MiB AVB-signed `boot.img` (67,108,864 bytes) |
@@ -44,57 +44,47 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 
 ## Added Over Stock
 
-### 1. High-Refresh Responsiveness & 144Hz Latency Optimization
-- **BORE (Burst-Oriented Response Enhancer) Scheduler v5.4.4:** Upstream CPU scheduler integration that prioritizes interactive UI threads and user gestures over background workloads. Swiping, app launches, and desktop animations feel exceptionally fluid.
-- **144Hz Real-Time Utilization Clamp (`sched_util_clamp_min_rt_default=768`):** Enforces a minimum 75% CPU frequency floor on SurfaceFlinger and display rendering threads, clamped against OEM userspace resets. Drops frame jank rate to **0.09%** with a rock-solid **5ms** frame latency.
-- **PELT 4x Frequency Ramp-Up Multiplier (`sched_pelt_multiplier = 4`):** Halves PELT accumulation window from 32ms to 8ms, scaling CPU frequencies to peak performance 4x faster upon touch input.
-- **TEO Cpuidle Governor with Util-Awareness:** Prioritizes TEO governor with backported Arm utilization awareness, preventing CPU cores from entering deep sleep C-states during active touch interaction.
+### 1. Scheduler, Profiles & Display Responsiveness
+- **Adaptive kernel profiles (`/sys/kernel/aphelion_profile/{mode,status}`):** Select `battery`, `balanced` (boot default), `performance`, or `gaming` (and `reset`/`default` back to balanced). One write updates live PELT half-life (32 / 16 / 8 / 8 ms), `sugov_ext` margins (lit/big/prime), GED DCS, `vfs_cache_pressure`, `vmstat` interval, and `dirty_writeback_interval`.
+- **BORE (Burst-Oriented Response Enhancer) scheduler (`CONFIG_SCHED_BORE=y`):** Burst-aware CFS weighting (weight-based BORE 5.1.0 logic) that prioritizes interactive tasks while keeping KMI-safe scheduler layout; can be disabled at runtime with `sched_bore=0`.
+- **144 Hz scheduling & idle tuning:** CFS `latency=4 ms`, `min_granularity=0.5 ms`, `wakeup_granularity=0.5 ms`, `migration_cost=0.3 ms`; `CACHE_HOT_BUDDY=false`; util-aware TEO cpuidle governor (`cpuidle.governor=teo`); optional `cpufreq_bouncing` module (default `enable=0`).
+- **ARM64 tuning:** `-march=armv9-a -mtune=cortex-a715`, aligned `clear_page()`, and `arch/arm64/lib/copy_page.S` synced with Linux `v6.12`.
 
-### 2. Memory Modernization & Dual-Tier ZRAM Recompression
-- **Monolithic Built-in Drivers:** Converted `CONFIG_ZRAM=y` and `CONFIG_ZSMALLOC=y` into core kernel drivers, eliminating module loading latency at early boot.
-- **Dual-Tier Multi-Stream Recompression (LZ4 + ZSTD):** Backported upstream 11-patch multi-stream series. Uses ultra-fast **LZ4** for real-time active memory compression and high-density **ZSTD** for cold idle background pages, saving up to 40% more physical RAM.
-- **Dynamic Sysfs Stream Control:** Exposes runtime memory recompression triggers directly via `/sys/block/zram0/recompress`.
-- **In-Kernel Transparent Huge Pages (THP) Enforcer:** Intercepts OEM ROM userspace `"never"` writes and locks THP policy to `madvise`, unlocking huge 2MB pages for emulators and databases.
+### 2. Memory, ZRAM & Compression
+- **Built-in ZRAM/zsmalloc:** `CONFIG_ZRAM=y` and `CONFIG_ZSMALLOC=y` are monolithic drivers in `vmlinux`.
+- **64 KB ContPTE:** `CONFIG_ARM64_CONTPTE=y` with the `CVE-2026-99875` and `CVE-2026-43486` fixes.
+- **Async memory offloads:** `kcompressd` swap writeback offload (`/proc/sys/vm/kcompressd`, default `24`, range `0..256`), `kshrink_slabd` global slab reclaim off the highest-indexed Prime core, `le9uo` working-set protection (`anon_min_ratio=15`, `clean_low_ratio=10`, `clean_min_ratio=3`), and KSM `smart_scan` exponential backoff (`/sys/kernel/mm/ksm/smart_scan`, default `1`).
+- **Multi-compression ZRAM:** Default compressor is **LZ4KD** (`CONFIG_ZRAM_DEF_COMP="lz4kd"`), with **LZ4KDR 1.5**, LZ4, LZ4HC, LZO, and **ZSTD 1.5.7** available; **ZRAM-IR 1.4** immediate recompression is tunable via `/proc/sys/vm/zram_recomp_immediate` (default `1`, range `0..3`).
+- **Accelerated LZ4:** LZ4 `1.11.1` with ARM64 NEON `lz4armv8.S` decode, guarded by `may_use_simd()`.
+- **Transparent Huge Pages:** `CONFIG_CMDLINE` sets `transparent_hugepage=madvise`; if a GKI bootloader appends `transparent_hugepage=never`, the parser keeps `madvise` active while still allowing sysfs overrides.
+- **VM watermarks:** `watermark_boost_factor=0`, `watermark_scale_factor=40`, `compaction_proactiveness=0`.
 
-### 3. Kernel Security & Exploit Mitigation
-- **16-Way SLAB Heap Randomization (`CONFIG_RANDOM_KMALLOC_CACHES=y`):** Backported from Linux 6.6. Replaces predictable kmalloc caches with 16 cryptographically randomized sub-caches per size class, mathematically defeating Use-After-Free (UAF) and heap-spraying exploits without breaking vendor module KMI.
-- **BakaSU / ReSukiSU (`v4.2.0-rc3`):** Embedded with **SUSFS v2.4.0** inline hooks (`sus_path`, `sus_mount`, `sus_kstat`, `sus_map`, `open_redirect`, `PRIORITY_UID_FILTER`), modular `selinux_hide`, and **NoMount v2.4.0** (`CONFIG_NOMOUNT=y`) path redirection.
-- **Multi-Manager Certificate Recognition:** Native support for BakaSU/ReSukiSU, Official KernelSU, KernelSU-Next (official + alt/debug key), FinaSU (plus `finasu_dynamic_manager`), SukiSU-Ultra, MilkSU, Wild KSU, and generic dynamic manager.
-- **Dynamic Manager UAPI Auto-Negotiation (UAPI 3–7):** Built-in runtime sniffer detects manager UAPI requirements from `libkernelsu.so` and negotiates cleanly across Official KernelSU (UAPI 4), KernelSU-Next v3.4.0 / v3.4.2 (UAPI 4–5), and BakaSU / FinaSU (UAPI 6–7, including `GET_UID_POLICY_SNAPSHOT`, `GET_UID_POLICY_EVENT_FD`, `CHECK_FASTBOOTD`, and hook readiness flags).
-- **Baseband Guard (BBG):** LSM module providing protection against unauthorized userspace access to sensitive modem, NVRAM, and radio partitions.
+### 3. Root, Hiding & Security
+- **BakaSU / ReSukiSU:** In-tree `KernelSU` submodule (`rt265/BakaSU`, merging upstream `Xeno761/BakaSU` `aphelion-main`) with `CONFIG_KSU_MULTI_MANAGER_SUPPORT=y`, dynamic UAPI 3–7 negotiation (including FinaSU UAPI 7 `GET_UID_POLICY_SNAPSHOT`, `GET_UID_POLICY_EVENT_FD`, and `CHECK_FASTBOOTD`), FinaSU helpers, modular `selinux_hide`, `module_blacklist`, and `preinit`.
+- **SUSFS v2.4.0 (`CONFIG_KSU_SUSFS=y`):** `SUS_PATH`, `SUS_MOUNT`, `SUS_KSTAT`, `SPOOF_UNAME`, `ENABLE_LOG`, `HIDE_KSU_SUSFS_SYMBOLS`, `SPOOF_CMDLINE_OR_BOOTCONFIG`, `OPEN_REDIRECT`, `SUS_MAP`, and `PRIORITY_UID_FILTER`.
+- **Manager certificates:** Built-in recognition for BakaSU/ReSukiSU, Official KernelSU, KernelSU-Next (official + alt/debug key), FinaSU (plus dynamic manager), SukiSU-Ultra, MilkSU, Wild KSU, and generic dynamic manager.
+- **NoMount, BBG & Re:Kernel:** NoMount v2.4.0 (`CONFIG_NOMOUNT=y`), Baseband-guard LSM (`CONFIG_BBG=y`, `baseband_guard` in `CONFIG_LSM`), and Re:Kernel 11.7 (`CONFIG_REKERNEL=y`, GenL v1, passive until a compatible client attaches).
+- **Hardening:** `CONFIG_RANDOM_KMALLOC_CACHES=y` (16-way kmalloc cache randomization); `CONFIG_KASAN=y` + `CONFIG_KASAN_HW_TAGS=y` retained for GKI struct ABI parity with `kasan=off` on the cmdline.
 
-### 4. PC Gaming & Windows Emulation (NTSYNC)
-- **Linux 6.14 NTSYNC Driver (`/dev/ntsync`):** Dedicated in-kernel Windows NT synchronization primitives driver. Replaces slow userspace `wineserver` IPC locks with kernel mutexes and events, significantly accelerating frame rates and frame pacing in Winlator, Mobox, Termux-Box, and Proton/Wine gaming.
-- **Container & SELinux Ready:** Granted `0666` unprivileged permissions for rootless container access.
+### 4. Native MT6897 Stack, GPU & Touch
+- **23 embedded native modules:** The 3-pass build embeds and audits `cpufreq_sugov_ext`, `cpufreq_bouncing`, `cpuqos_v3`, `load_track`, `uload_ind`, `extend_reclaim`, `scheduler`, `lenovohyperSched`, `mtk_core_ctl`, `powerhal_cpu_ctrl`, `mtk_perf_common`, `touch_boost`, `mtk_cm_mgr`, `mtk_cm_mgr_mt6897`, `mtk_qos`, `mtk_gpu_hal`, `mtk_gpu_qos`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `fpsgo`, `frs`, and `nt36532`. These supersede matching stock modules in `load_module()` with stock fallback (`aphelion.native_mods=0` or `aphelion.native_mods_exclude=...` disables substitution). `task_turbo.ko` and `mtk_gpufreq_wrapper.ko` remain stock.
+- **Mali-G615 `r44p1`:** Release build (`CONFIG_MALI_DEBUG := n` with trimmed debug options), `CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY := y`, `CONFIG_MALI_MTK_GLB_PWROFF_TIMEOUT := y`, and experimental `CONFIG_MALI_MTK_GPU_DVFS_ASYNC := y`.
+- **`powerhal_cpu_ctrl` / FPSGO:** Fixed `freq_qos_add_request()` return check (`>= 0`, avoiding the live `kernel/power/qos.c` warning), edge-triggered ADPF `<80%` headroom gating, and read-only `/proc/fpsgo_aphelion` quota telemetry.
+- **Novatek NT36532 touch driver:** Wake diag-mode reset, activity-gated recalibration (event-driven by default; optional periodic `rek_interval_ms` 10000–86400000 ms with 250 ms idle gap and 25 s minimum spacing, palm rejection preserved), pen-exit refresh, bounded contact/pen release after 3 consecutive awake `XFER_ERROR` frames, controller health watchdog with root-only `/proc/nvt_health` diagnostics, and RT SPI message pump (`spi-mt65xx`).
 
-### 5. Container & Userspace Support (DroidSpaces)
-- **System V IPC:** POSIX message queues, semaphores, and shared memory (`CONFIG_SYSVIPC=y`).
-- **KMI-Safe Struct Task Overlay:** IPC task state is placed inside `ANDROID_KABI_RESERVE` in `include/linux/sched.h`.
-- **Namespaces:** IPC namespaces (`CONFIG_IPC_NS=y`), PID namespaces (`CONFIG_PID_NS=y`), and User namespaces (`CONFIG_USER_NS=y`).
-- **Container Cgroups & Devices:** `CONFIG_CGROUP_DEVICE=y` and `CONFIG_CGROUP_PIDS=y`.
-- **Virtual Networking:** MACVLAN support (`CONFIG_MACVLAN=y`) and veth (`CONFIG_VETH=y`).
-- **devtmpfs:** Enabled without Android automount (`CONFIG_DEVTMPFS=y`).
+### 5. Storage, Networking & Extras
+- **Storage & ACK 6.1.196 fixes:** ADIOS default MQ I/O scheduler (`CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y`), F2FS `critical_task_priority` (`CAP_SYS_NICE`, `100..139`, `s_umount`-protected), EROFS buffer resize fix, RCU lazy shrink underflow fix, UFS WriteBooster 40% flush threshold, and `clk_gating.delay_ms=20`.
+- **Filesystems:** NTFS3 (`CONFIG_NTFS3_FS=y`, LZX/Xpress, POSIX ACL), tmpfs extended attributes/ACLs, and stock EROFS, F2FS, ext4, and exFAT.
+- **Networking:** BBRv3 default (`CONFIG_DEFAULT_BBR=y`) plus opt-in TCP PLB (`/sys/module/tcp_bbr/parameters/plb_enabled`, default `0`), HTCP/DCTCP, FQ/CAKE, `TFO=3`, `tcp_mtu_probing=1`, WireGuard (`=y`), AmneziaWG (`=m`), IPv6 NAT, nftables, Docker NAT matchers, and IPSet.
+- **Crypto:** ARM64 Crypto Extensions (`AES_ARM64_CE_CCM`, `SHA1_ARM64_CE`, `SHA3_ARM64`, `NHPOLY1305_NEON`).
+- **Gaming & containers:** NTSYNC (`/dev/ntsync`, mode `0666`), System V IPC, cgroups (`CONFIG_CGROUP_DEVICE=y`, `CONFIG_CGROUP_PIDS=y`), UTS/IPC/USER/PID/NET namespaces, `SECCOMP`, MACVLAN/veth, and `devtmpfs` (`CONFIG_DEVTMPFS=y` without automount).
+- **USB & standby:** USB storage, USB serial, USB Ethernet (RNDIS/AX88xxx/CDCs/AQC111), USB video class, USBIP, `CONFIG_SUSPEND_SKIP_SYNC=y`, and opt-in RCU Boeffla wakelock blocker (empty by default at `/sys/class/misc/boeffla_wakelock_blocker/wakelock_blocker`).
+- **Controller feedback:** Xbox rumble/LEDs, Nintendo force feedback, and Logitech rumble/FF.
 
-### 6. Filesystems & Storage
-- **NTFS3 with LZX & Xpress (`CONFIG_NTFS3_FS=y`):** Native Paragon NTFS driver with `CONFIG_NTFS3_LZX_XPRESS=y` and POSIX ACLs. Fast, native read/write access to external USB hard drives and compressed Windows storage.
-- **tmpfs Extended Attributes & ACLs:** `CONFIG_TMPFS_XATTR=y` and `CONFIG_TMPFS_POSIX_ACL=y` enabled.
-
-### 7. Networking & Traffic Control
-- **IPv6 NAT & MASQUERADE:** Full IPv6 packet rewriting and masquerading.
-- **nftables:** Full support for IPv4/IPv6/inet tables, connection tracking, NAT, limiters, and redirect/reject targets.
-- **Docker NAT Support:** `CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y`, `CONFIG_NETFILTER_XT_TARGET_LOG=y`, `CONFIG_NETFILTER_XT_MATCH_RECENT=y`.
-- **IPSet:** `hash:ip`, `hash:net`, and `xt_set` support.
-- **TCP Congestion Control:** Cubic default; BBRv1 and CAKE queue discipline built-in.
-
-### 8. Controller Feedback
-- **Xbox:** Rumble and supported controller LEDs.
-- **Nintendo:** Force feedback enabled.
-- **Logitech:** Force feedback enabled across supported gamepad and steering wheel models.
-
-### 9. Debloat & Zero Debug Tax
-- **Stripped Debug Overheads:** Removed `CONFIG_UBSAN`, `UBSAN_TRAP`, `UBSAN_BOUNDS`, `PER_VMA_LOCK_STATS`, `PAGE_OWNER`, `DEBUG_MEMORY_INIT`, `KUNIT`.
-- **Allocation Efficiency:** Disabled `INIT_ON_ALLOC` memory zero-sweeping.
-- **Optimized Kernel Parameters:** `workqueue.power_efficient=1`, `kfence.sample_interval=0`, `rcutree.enable_rcu_lazy=1`, `panic_on_oops=0`, `panic=5`.
+### 6. Debug Tax & Kernel Command Line
+- **Disabled/trimmed:** `CONFIG_UBSAN` (and derived trap/bounds checks), `CONFIG_ZERO_CALL_USED_REGS`, `CONFIG_SLUB_DEBUG`, `CONFIG_WQ_WATCHDOG`, `CONFIG_PM_DEBUG`, `CONFIG_DEBUG_MEMORY_INIT`, `CONFIG_INIT_ON_ALLOC_DEFAULT_ON`, and `CONFIG_INIT_ON_FREE_DEFAULT_ON`.
+- **Retained in release defconfig:** KASAN HW tags for GKI struct ABI parity (disabled at boot by `kasan=off`), KUnit framework with tests disabled (`CONFIG_KUNIT=y`, `CONFIG_KUNIT_TEST` unset), plus `CONFIG_PAGE_OWNER=y`, `CONFIG_PER_VMA_LOCK_STATS=y`, `CONFIG_SCHEDSTATS=y`, and `CONFIG_FTRACE=y`.
+- **Kernel command line defaults (`CONFIG_CMDLINE`):** `console=ttynull stack_depot_disable=on workqueue.power_efficient=1 kfence.sample_interval=0 rcutree.jiffies_till_first_fqs=16 rcutree.jiffies_till_next_fqs=16 rcutree.enable_rcu_lazy=1 transparent_hugepage=madvise kvm-arm.mode=protected bootconfig ioremap_guard cpuidle.governor=teo kasan=off`. `CONFIG_PANIC_ON_OOPS` is not set; no `panic=` default is forced.
 
 For comprehensive architectural details, see [Documentation/features.md](Documentation/features.md).
 
@@ -103,21 +93,19 @@ For comprehensive architectural details, see [Documentation/features.md](Documen
 ## Installation
 
 > [!NOTE]
-> Two installation artifacts are produced: a prebuilt AVB-signed `boot.img` from the local `scripts/build_and_release.sh` workflow (flashed via fastbootd as described below), and the CI `Aphelion-Kernel-<version>-<commit>-MT6897.zip` AnyKernel3 package (flashed from recovery / `adb sideload`, never with fastboot — see [Documentation/flashing.md](Documentation/flashing.md)). CI does not produce a `boot.img`.
+> GitHub Releases and CI publish a kernel-only AnyKernel3 ZIP and raw `Image` (plus config/metadata); CI does not produce a `boot.img`. A prebuilt 64 MiB AVB-signed `boot.img` is only produced locally by `scripts/build_and_release.sh` using your own stock `boot.img` template.
 
 > [!WARNING]
 > Use this image ONLY with the matching TB373FU/TB375FC firmware and vendor-module setup. The bootloader must already be unlocked. Always keep a tested backup of your stock `boot.img` before flashing.
 
-### 0. Get boot.img
+### 0. Get the kernel or a boot.img
 
-If there's a release, it should upload a flashable `boot.img`. Download it and move to step 1.
+- **Recommended (recovery):** download `Aphelion-Kernel-<version>-<commit>-MT6897.zip` from the latest release and flash it from recovery or via `adb sideload`. The installer preserves your stock ramdisk and replaces only the kernel in `boot` — see [Documentation/flashing.md](Documentation/flashing.md). Never flash this ZIP with fastboot.
+- **Fastbootd route:** download the release `Image` (or the `aphelion-kernel` artifact zip from a successful Actions run, which contains `Image`) and repack it into your own stock `boot.img`:
 
-If you use CI version, but don't want a AnyKernel3 package, then:
-
-1. Prepare the original `boot.img` and `magiskboot` tool (You can get Linux version from [Uevo001/magiskboot-linux](https://github.com/Uevo001/magiskboot-linux)).
-2. Download `aphelion-kernel` of latest Success build.
-3. Unzip `aphelion-kernel.zip` in your machine, then copy `boot.img` and `magiskboot` (if you don't add it into PATH) into the unzipped dir.
-4. You should see a `Image` in the dir. then run:
+  1. Prepare your original `boot.img` and `magiskboot` (for example [Uevo001/magiskboot-linux](https://github.com/Uevo001/magiskboot-linux)).
+  2. Put `boot.img`, `Image`, and `magiskboot` in the same working directory.
+  3. Repack the kernel:
 
 ```sh
 ./magiskboot unpack boot.img
@@ -125,7 +113,8 @@ cp -f Image kernel
 ./magiskboot repack boot.img
 ```
 
-5. `magiskboot` would produce a `new-boot.img`. That's it!
+  4. `magiskboot` produces `new-boot.img`. Flash that image using the fastbootd steps below.
+- **Local signed boot.img:** `scripts/build_and_release.sh` builds and AVB-signs a 64 MiB `boot.img` from a stock `boot.img` template using the public AVB test key (`Documentation/releases/testkey_rsa2048.pem`).
 
 ### 1. Enter Fastbootd
 
@@ -148,24 +137,24 @@ Ensure **`is-userspace: yes`** and verify your current slot (e.g. `a`). Ordinary
 
 ### 2. Flash Boot Partition
 
-Flash `boot.img` to the active slot:
+Flash the boot image you built to the active slot (replace `boot_a` with `boot_b` if your slot is `b`):
 
 ```sh
-fastboot flash boot_a boot.img
+fastboot flash boot_a boot.img   # use new-boot.img if you repacked manually
 fastboot reboot
 ```
 
 Do not flash `vendor_boot`, `dtbo`, `vbmeta`, or `*_dlkm` partitions during standard installation.
 
-### 3. Touchscreen Fix (Novatek NT36532) & Vendor Boot Repacker
+### 3. Optional Touchscreen Repack (Novatek NT36532) & Vendor Boot Repacker
 
-If you experience touch unresponsiveness, input lag, or touchscreen driver initialization failure after flashing or firmware updates, you can bake our fixed **Novatek NT36532** touch driver (`nt36532.ko`) directly into your `vendor_boot.img`:
+The kernel `Image` already embeds the hardened Novatek NT36532 driver as one of its 23 native modules, which supersedes the stock `nt36532.ko` at load time. If your setup loads the touch driver from `vendor_boot` or you need to update that vendor module independently, you can also bake the same fixed driver into your `vendor_boot.img`:
 
 ```bash
 # 1. Bake the touch fix into your stock vendor_boot.img:
 bash scripts/repack_vendor_boot.sh path/to/your_stock_vendor_boot.img
 
-# 2. Flash the fixed vendor_boot to your active slot in fastbootd:
+# 2. Flash the fixed vendor_boot to the active slot in fastbootd:
 fastboot flash vendor_boot_a released/vendor_boot.img
 ```
 
@@ -198,7 +187,7 @@ If the device fails to boot:
 
 ### Toolchain (Neutron Clang 06092026)
 
-This tree has migrated from AOSP Clang 17 (`clang-r487747c`) to [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) release `06092026` (LLVM 24.0.0git). Install the pinned archive and verify its SHA-256:
+Release builds use the pinned [Neutron Clang](https://github.com/Neutron-Toolchains/clang-build-catalogue) `06092026` toolchain (LLVM 24.0.0git) with ThinLTO and ccache. Install the pinned archive and verify its SHA-256:
 
 ```bash
 mkdir -p "$HOME/toolchains/neutron-clang"
@@ -214,7 +203,7 @@ export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 
 ### Build Commands
 
-Run the 3-pass native build script to produce `Image` with 23 source-built MT6897 modules embedded. This includes `cpuqos_v3`, `mtk_gpu_qos`, `cpufreq_bouncing`, `powerhal_cpu_ctrl`, and `fpsgo`; `task_turbo` remains a stock vendor module.
+Run the 3-pass native build script to produce `Image` with 23 source-built MT6897 modules embedded (including `cpuqos_v3`, `mtk_gpu_qos`, `cpufreq_bouncing`, `powerhal_cpu_ctrl`, `fpsgo`, and `nt36532`). `task_turbo` and `mtk_gpufreq_wrapper` remain stock vendor modules.
 
 ```bash
 export ARCH=arm64
