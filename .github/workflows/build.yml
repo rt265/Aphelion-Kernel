@@ -344,7 +344,7 @@ jobs:
           set -euo pipefail
           out="$GITHUB_WORKSPACE/out"
           python3 scripts/validate_kmi.py \
-            --baseline android/kmi_baseline_v1.9.0-nightly.symvers \
+            --baseline android/kmi_baseline_v1.9.0.symvers \
             --vmlinux-symvers "$out/vmlinux.symvers" \
             --allow-deferred-module-symbols \
             --config "$out/.config" \
@@ -353,7 +353,7 @@ jobs:
             --stg android/abi_gki_aarch64.stg \
             --utsrelease "$out/include/generated/utsrelease.h" \
             --expected-release "${EXPECTED_RELEASE}" \
-            --baseline-vermagic android/kmi_baseline_v1.9.0-nightly.vermagic \
+            --baseline-vermagic android/kmi_baseline_v1.9.0.vermagic \
             --image "$out/arch/arm64/boot/Image" \
             2>&1 | tee ci-out/logs/kmi-validation.log
 

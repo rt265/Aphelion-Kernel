@@ -36,9 +36,9 @@ Usage: build_anykernel_zip.sh --image PATH --output PATH [options]
 Options:
   --image PATH             ARM64 kernel Image to package (required)
   --output PATH            Output AnyKernel3 ZIP path (required)
-  --expected-release STR   Expected UTS_RELEASE, e.g. 6.1.196-aphelion-v1.9.0-nightly+
+  --expected-release STR   Expected UTS_RELEASE, e.g. 6.1.196-aphelion-v1.9.0+
   --expected-vermagic STR  Expected full vermagic string (default: first line
-                           of android/kmi_baseline_v1.9.0-nightly.vermagic)
+                           of android/kmi_baseline_v1.9.0.vermagic)
   --source-commit SHA      Source commit recorded in package metadata
   --timestamp EPOCH        Fixed ZIP timestamp (default: SOURCE_DATE_EPOCH or
                            HEAD commit committer time)
@@ -77,7 +77,7 @@ done
 [ -n "$OUTPUT" ] || fail "--output is required"
 
 if [ -z "$EXPECTED_VERMAGIC" ]; then
-  baseline_vermagic="${REPO_ROOT}/android/kmi_baseline_v1.9.0-nightly.vermagic"
+  baseline_vermagic="${REPO_ROOT}/android/kmi_baseline_v1.9.0.vermagic"
   if [ ! -f "$baseline_vermagic" ] || [ -L "$baseline_vermagic" ]; then
     fail "missing baseline vermagic file: ${baseline_vermagic}"
   fi

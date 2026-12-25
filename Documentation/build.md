@@ -25,12 +25,12 @@ rm -f "$archive"
 The current Aphelion release identity is:
 
 ```text
-UTS_RELEASE = 6.1.196-aphelion-v1.9.0-nightly+
-vermagic    = 6.1.196-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64
+UTS_RELEASE = 6.1.196-aphelion-v1.9.0+
+vermagic    = 6.1.196-aphelion-v1.9.0+ SMP preempt mod_unload modversions aarch64
 ```
 
 `CONFIG_LOCALVERSION` in `arch/arm64/configs/aphelion_defconfig` is
-`"-aphelion-v1.9.0-nightly"` and `CONFIG_LOCALVERSION_AUTO` is not set.
+`"-aphelion-v1.9.0"` and `CONFIG_LOCALVERSION_AUTO` is not set.
 `scripts/setlocalversion` appends `CONFIG_LOCALVERSION` followed by the
 `LOCALVERSION` make variable. Always build with:
 
@@ -187,7 +187,7 @@ environment variables: `OUT` (default `out-debug`), `JOBS`, `DEFCONFIG`,
 
 ## 5. KMI, CRC and Vermagic Validation
 
-The 3-pass build script audits each of the 6 embedded modules during Pass 2
+The 3-pass build script audits each of the 23 embedded modules during Pass 2
 with `scripts/audit_native_mod.py` (kCFI, consumed exports and import
 namespace checks against the stock ABI manifest or local stock `.ko` files).
 
@@ -197,12 +197,12 @@ it after the unified build and before packaging/upload (see Section 6). For
 local builds, run it manually against `out/` before packaging or releasing.
 Pinned read-only baselines in `android/`:
 
-- `android/kmi_baseline_v1.9.0-nightly.symvers` — `vmlinux.symvers` baseline
-  for `6.1.196-aphelion-v1.9.0-nightly+` (16,369 symbols; SHA-256
-  `78f3bcf29c265dcb4685e70244b58510e440988e8d56fd929b45fae44ae7f3ea`).
-- `android/kmi_baseline_v1.9.0-nightly.vermagic` — vermagic line
-  (`6.1.196-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64`;
-  SHA-256 `08e127410ee5585c49beda062917572cbd9cd40250adb9a681cecf5a01c9927d`).
+- `android/kmi_baseline_v1.9.0.symvers` — `vmlinux.symvers` baseline
+  for `6.1.196-aphelion-v1.9.0+` (16,386 symbols; SHA-256
+  `7f5b7ad1f4b9b1164d2052f7617ddc055743249d8ae729bf274ac4149de130ed`).
+- `android/kmi_baseline_v1.9.0.vermagic` — vermagic line
+  (`6.1.196-aphelion-v1.9.0+ SMP preempt mod_unload modversions aarch64`;
+  SHA-256 `dca3cc575f2732cfbbe4dbf568a06a99341f6a40eb74b14a00016261592c5640`).
 - `android/kmi_baseline_v1.8.0.symvers` and `.vermagic` — historical v1.8.0
   (`6.1.183-aphelion-v1.8.0+`) baselines retained for reference only.
 - `android/abi_gki_aarch64` and `android/abi_gki_aarch64_mtk` — KMI symbol lists.
@@ -310,7 +310,7 @@ test keys (Section 2 and `Documentation/releases/testkey_rsa2048.pem`).
     SMP preempt mod_unload modversions aarch64`.
   - Runs `scripts/build_aphelion_native.sh --target Image` with
     `CC="ccache clang"`, `THINLTO_CACHE_DIR` and `JOBS`/`PAHOLE_JOBS`.
-  - Runs `scripts/validate_kmi.py` against the pinned v1.9.0-nightly baseline
+  - Runs `scripts/validate_kmi.py` against the pinned v1.9.0 baseline
     with `--allow-deferred-module-symbols`, `out/vmlinux.symvers`,
     `out/.config`, the KMI symbol lists, STG, `utsrelease.h`, `Image` and
     `EXPECTED_RELEASE` (logs to `ci-out/logs/kmi-validation.log`); any
@@ -318,7 +318,7 @@ test keys (Section 2 and `Documentation/releases/testkey_rsa2048.pem`).
   - `package_ak3` step (only when `mode == flashable`): packages
     `ci-out/artifacts/anykernel3/Aphelion-Kernel-<rel_tag>-<commit12>-MT6897.zip`
     where `<rel_tag>` is derived from `EXPECTED_RELEASE` (for example
-    `6.1.196-aphelion-v1.9.0-nightly+` → `v1.9.0-nightly`), verifies its
+    `6.1.196-aphelion-v1.9.0+` → `v1.9.0`), verifies its
     `.sha256` sidecar.
   - Stages `Image`, `.config` (as `kernel.config`) and `build-info.txt` in
     `ci-out/artifacts/kernel/` with a `SHA256SUMS` file.
@@ -406,13 +406,13 @@ verifies it:
 scripts/build_anykernel_zip.sh \
   --image out/arch/arm64/boot/Image \
   --output dist/aphelion-kernel.zip \
-  --expected-release 6.1.196-aphelion-v1.9.0-nightly+ \
-  --expected-vermagic "6.1.196-aphelion-v1.9.0-nightly+ SMP preempt mod_unload modversions aarch64" \
+  --expected-release 6.1.196-aphelion-v1.9.0+ \
+  --expected-vermagic "6.1.196-aphelion-v1.9.0+ SMP preempt mod_unload modversions aarch64" \
   --anykernel3-archive /path/to/AnyKernel3-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1.tar.gz
 ```
 
 If `--expected-vermagic` is omitted, the script falls back to
-`android/kmi_baseline_v1.9.0-nightly.vermagic` and derives
+`android/kmi_baseline_v1.9.0.vermagic` and derives
 `--expected-release` from its first field. CI passes both explicitly.
 
 Compilation or packaging success is not boot, vendor-module-load or

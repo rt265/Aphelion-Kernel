@@ -4,15 +4,16 @@ All notable changes, architectural improvements, and release notes for the **Aph
 
 ---
 
-## [v1.9.0-nightly] - 2026-12-21 — Unreleased (Linux 6.1.196)
+## [v1.9.0] - 2026-12-25 — Linux 6.1.196
 
 - **Kernel baseline:** updated to Google ACK `android14-6.1-lts` Linux **6.1.196**.
+- **Upstream v1.9.0 sync:** re-enabled 64 KB ContPTE with `CVE-2026-99875` and `CVE-2026-43486` fixes, upgraded zstd to **1.5.7**, added **LZ4KDR v1.5** and **ZRAM-IR v1.4** immediate recompression, added opt-in **BBRv3 PLB** (`tcp_sock::android_kabi_reserved1`), and added Novatek `nt36532` awake-error contact/pen release. F2FS `critical_task_priority` (with `s_umount` protection), EROFS resize fix, and RCU lazy shrink fix are covered by the ACK 6.1.196 base. Dropped the `-nightly` suffix and renamed the KMI baseline to `v1.9.0`.
 - **Toolchain:** migrated from AOSP Clang 17 to pinned **Neutron Clang 06092026** (LLVM 24.0.0git) across CI, scripts, and documentation; CI verifies the toolchain archive SHA-256 and compiler version and caches toolchain/ccache/ThinLTO separately.
 - **ARM64 tuning:** target ARMv9-A and tune for Cortex-A715, plus `clear_page()` alignment and copy prefetch tweaks.
-- **MT6897 native module stack:** self-contained 3-pass build embeds 6 source-built modules (`cpufreq_sugov_ext`, `scheduler`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `nt36532`) into the boot `Image` with stock fallback and per-module ABI audits; scheduler/GED/FPSGO/Mali/nt36532 bug fixes and 144 Hz tuning.
+- **MT6897 native module stack:** self-contained 3-pass build embeds 23 source-built modules (including `cpufreq_sugov_ext`, `cpufreq_bouncing`, `cpuqos_v3`, `scheduler`, `powerhal_cpu_ctrl`, `mtk_core_ctl`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `fpsgo`, `frs`, and `nt36532`) into the boot `Image` with stock fallback and per-module ABI audits; scheduler/GED/FPSGO/Mali/nt36532 bug fixes and 144 Hz tuning.
 - **Root & security:** BakaSU/SUSFS v2.4.0, NoMount v2.4.0, and Baseband Guard vendored in-tree with hardening fixes.
 - **Performance & storage:** Re:Kernel v11.7, bounded adaptive kernel profiles (`aphelion_profile`), selectable ADIOS I/O scheduler, XANMOD block/RCU/dcache tweaks, LZ4 v1.11.1 with accelerated ARM64 NEON decode, and ZRAM/F2FS/TCP fixes.
-- **CI & packaging:** 3-pass build with ccache/ThinLTO caching, AnyKernel3 ZIP packaging, expanded lint coverage, commit-SHA-pinned actions, full config-invariant checks, and KMI/CRC/vermagic validation against the new `v1.9.0-nightly` baseline; automatic builds on `v*` tags and pull requests targeting `aphelion-public` (plain branch pushes do not trigger CI), with tag-triggered GitHub Release publication after successful gates; build scripts no longer hardcode personal paths and are overridable via environment variables.
+- **CI & packaging:** 3-pass build with ccache/ThinLTO caching, AnyKernel3 ZIP packaging, expanded lint coverage, commit-SHA-pinned actions, full config-invariant checks, and KMI/CRC/vermagic validation against the new `v1.9.0` baseline; automatic builds on `v*` tags and pull requests targeting `aphelion-public` (plain branch pushes do not trigger CI), with tag-triggered GitHub Release publication after successful gates; build scripts no longer hardcode personal paths and are overridable via environment variables.
 - **Reproducibility & debug gate:** pinned the public test module signing key (`android/aphelion_test_module_signing_key.pem`) via `CONFIG_MODULE_SIG_KEY` so module signatures/certificates no longer change on every clean build, and added a standalone KASAN generic + UBSAN + lockdep + KUnit compile gate (`scripts/build_debug_kernel.sh`, `arch/arm64/configs/aphelion_debug.config`) run in CI.
 
 ---

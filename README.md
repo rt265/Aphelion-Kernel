@@ -214,7 +214,7 @@ export PATH="$HOME/toolchains/neutron-clang/bin:$PATH"
 
 ### Build Commands
 
-Run the 3-pass native build script to produce `Image` with 17 source-built MT6897 modules embedded. This includes `cpuqos_v3`, `mtk_gpu_qos`, `cpufreq_bouncing`, `powerhal_cpu_ctrl`, and `fpsgo`; `task_turbo` remains a stock vendor module.
+Run the 3-pass native build script to produce `Image` with 23 source-built MT6897 modules embedded. This includes `cpuqos_v3`, `mtk_gpu_qos`, `cpufreq_bouncing`, `powerhal_cpu_ctrl`, and `fpsgo`; `task_turbo` remains a stock vendor module.
 
 ```bash
 export ARCH=arm64
@@ -241,7 +241,7 @@ OUT=out-debug scripts/build_debug_kernel.sh --clean
 - **Toolchain enforcement:** CI downloads the pinned Neutron Clang `06092026` archive, verifies its SHA-256, checks that `clang --version` reports LLVM 24.0.0git, and uses separate toolchain/ccache/ThinLTO cache keys.
 - **Configuration:** `arch/arm64/configs/aphelion_defconfig` is the build source of truth; `arch/arm64/configs/aphelion_release.config` is a preserved release snapshot that is not applied by any script or CI job. `arch/arm64/configs/aphelion_debug.config` is a merge fragment used only by the debug compile gate.
 - **Signing keys:** Module signing uses the committed public test key `android/aphelion_test_module_signing_key.pem` (pinned via `CONFIG_MODULE_SIG_KEY`); local `boot.img` repacking uses `Documentation/releases/testkey_rsa2048.pem`. Both are public test keys, not secrets or production signing keys.
-- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) triggers on `workflow_dispatch`, `v*` tags, and pull requests targeting `aphelion-public` (default `flashable`; manual `image_only` also supported); plain branch pushes to `aphelion-public` do not trigger automatic builds. A parallel debug-config job compiles the KASAN/UBSAN/lockdep/KUnit configuration, KMI/CRC/vermagic are validated against `android/kmi_baseline_v1.9.0-nightly.*` before packaging, all actions are pinned by commit SHA, and `v*` tags publish a GitHub Release after the build and debug gates pass.
+- **Automated builds:** [`.github/workflows/build.yml`](.github/workflows/build.yml) triggers on `workflow_dispatch`, `v*` tags, and pull requests targeting `aphelion-public` (default `flashable`; manual `image_only` also supported); plain branch pushes to `aphelion-public` do not trigger automatic builds. A parallel debug-config job compiles the KASAN/UBSAN/lockdep/KUnit configuration, KMI/CRC/vermagic are validated against `android/kmi_baseline_v1.9.0.*` before packaging, all actions are pinned by commit SHA, and `v*` tags publish a GitHub Release after the build and debug gates pass.
 - **Object caching:** Intermediate `.o` files are preserved in `out/` for fast incremental rebuilds.
 
 For detailed compilation instructions, see [Documentation/build.md](Documentation/build.md).

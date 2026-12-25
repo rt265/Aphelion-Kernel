@@ -15,7 +15,7 @@
 
 The CI `flashable` mode (the default) produces
 `Aphelion-Kernel-<version>-<commit>-MT6897.zip` (for example
-`Aphelion-Kernel-v1.9.0-nightly-<12-char-commit>-MT6897.zip`) in the
+`Aphelion-Kernel-v1.9.0-<12-char-commit>-MT6897.zip`) in the
 `aphelion-anykernel3` artifact along with its `.sha256` sidecar. `image_only`
 mode does not produce an AnyKernel3 ZIP.
 
