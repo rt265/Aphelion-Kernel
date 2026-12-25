@@ -2186,6 +2186,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 	uint32_t pen_x = 0;
 	uint32_t pen_y = 0;
 	uint32_t pen_pressure = 0;
+	static unsigned int nvt_awake_err_streak;
 	uint32_t pen_distance = 0;
 	int8_t pen_tilt_x = 0;
 	int8_t pen_tilt_y = 0;
@@ -2611,6 +2612,7 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 #endif
 		}
 
+		nvt_awake_err_streak = 0;
 		nvt_diag.pen_frames++;
 		input_sync(ts->pen_input_dev);
 skip_pen_sync: ;
@@ -2619,6 +2621,7 @@ skip_pen_sync: ;
 #if NVT_TOUCH_EXT_PROC && NVT_CUST_PROC_CMD
 	/* Do not recalibrate over a real finger or pen. If a periodic ReK became
 	 * due during gameplay, use the first short all-contacts-released gap. */
+	nvt_awake_err_streak = 0;
 	if (finger_cnt > 0 ||
 	    (ts->pen_support && (pen_pressure > 0 || pen_distance > 0)))
 		nvt_rek_note_activity();
@@ -2627,8 +2630,14 @@ skip_pen_sync: ;
 #endif
 
 XFER_ERROR:
-	if (!bTouchIsAwake || !ts->irq_enabled)
+	if (!bTouchIsAwake || !ts->irq_enabled) {
+		nvt_awake_err_streak = 0;
 		nvt_release_contacts();
+	} else if (++nvt_awake_err_streak >= 3) {
+		/* Release stuck contacts/pen after 3 consecutive awake errors. */
+		nvt_release_contacts();
+		nvt_awake_err_streak = 0;
+	}
 	mutex_unlock(&ts->lock);
 	return IRQ_HANDLED;
 }
