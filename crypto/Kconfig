@@ -1262,6 +1262,12 @@ config CRYPTO_LZ4
 
 	  See https://github.com/lz4/lz4 for further information.
 
+config CRYPTO_LZ4KDR
+	tristate "LZ4KDR"
+	select CRYPTO_ALGAPI
+	help
+	  LZ4KDR ratio-improved 4KB compression algorithm for ZRAM.
+
 config CRYPTO_LZ4KD
 	tristate "LZ4KD"
 	select CRYPTO_ALGAPI
