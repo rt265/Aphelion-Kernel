@@ -21,6 +21,11 @@ on:
         required: false
         default: "5"
         type: string
+      full_lto:
+        description: "Build with CONFIG_LTO_CLANG_FULL=y (slower CI, smaller/faster release Image)"
+        required: false
+        default: false
+        type: boolean
   push:
     tags:
       - "v*"
@@ -272,6 +277,10 @@ jobs:
           start=$(date +%s)
           out="$GITHUB_WORKSPACE/out"
           make ARCH=arm64 LLVM=1 O="$out" aphelion_defconfig 2>&1 | tee ci-out/logs/configure.log
+          if [ "${{ inputs.full_lto }}" = "true" ]; then
+            echo "Enabling CONFIG_LTO_CLANG_FULL=y for release build"
+            ./scripts/config --file "$out/.config" -d LTO_CLANG_THIN -e LTO_CLANG_FULL
+          fi
           make ARCH=arm64 LLVM=1 O="$out" olddefconfig 2>&1 | tee -a ci-out/logs/configure.log
           make ARCH=arm64 LLVM=1 O="$out" syncconfig >/dev/null
           cfg="$out/.config"
