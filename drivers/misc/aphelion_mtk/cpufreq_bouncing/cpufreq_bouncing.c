@@ -5,6 +5,7 @@
  */
 
 #include <linux/atomic.h>
+#include <linux/ktime.h>
 #include <linux/cpufreq.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -37,9 +38,18 @@ module_param(update_delay, uint, 0644);
 module_param_array(sleep_range_ms, uint, NULL, 0644);
 module_param_string(config, config, sizeof(config), 0644);
 
+#define CB_MAX_CLUSTERS 4
+struct cb_cluster_state {
+	unsigned int last_freq;
+	u64 hold_until_ns;
+};
+
 static atomic_t g_ceiling_free = ATOMIC_INIT(0);
 static atomic_t g_ceiling_free_enable = ATOMIC_INIT(1);
 static atomic64_t g_update_count = ATOMIC64_INIT(0);
+static atomic64_t g_bounce_suppressed = ATOMIC64_INIT(0);
+static DEFINE_SPINLOCK(g_cb_lock);
+static struct cb_cluster_state g_cb_state[CB_MAX_CLUSTERS];
 
 int cb_ceiling_free(bool free)
 {
@@ -57,10 +67,28 @@ EXPORT_SYMBOL_GPL(cb_ceiling_free_enable);
 
 void cb_update(int cid, unsigned int cur_freq)
 {
-	(void)cid;
-	(void)cur_freq;
-	if (!READ_ONCE(enable))
+	u64 now, hold_ns;
+	unsigned long flags;
+
+	if (!READ_ONCE(enable) || cid < 0 || cid >= CB_MAX_CLUSTERS)
 		return;
+
+	now = ktime_get_ns();
+	hold_ns = (u64)clamp_t(unsigned int, READ_ONCE(core_boost_lat_ns),
+			       500000U, 20000000U);
+
+	spin_lock_irqsave(&g_cb_lock, flags);
+	if (cur_freq >= g_cb_state[cid].last_freq) {
+		g_cb_state[cid].last_freq = cur_freq;
+		g_cb_state[cid].hold_until_ns = now + hold_ns;
+	} else if (now < g_cb_state[cid].hold_until_ns) {
+		/* Down-step inside anti-bounce hold window. */
+		atomic64_inc(&g_bounce_suppressed);
+	} else {
+		g_cb_state[cid].last_freq = cur_freq;
+		g_cb_state[cid].hold_until_ns = now;
+	}
+	spin_unlock_irqrestore(&g_cb_lock, flags);
 	atomic64_inc(&g_update_count);
 }
 EXPORT_SYMBOL_GPL(cb_update);
