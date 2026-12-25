@@ -202,6 +202,8 @@ struct ksm_rmap_item {
 	struct mm_struct *mm;
 	unsigned long address;		/* + low bits used for flags below */
 	unsigned int oldchecksum;	/* when unstable */
+	u8 skip_ticks;			/* smart_scan remaining skips */
+	u8 skip_backoff;		/* smart_scan exponential backoff */
 	union {
 		struct rb_node node;	/* when node of unstable tree */
 		struct {		/* when listed from stable tree */
@@ -274,6 +276,9 @@ static unsigned int zero_checksum __read_mostly;
 
 /* Whether to merge empty (zeroed) pages with actual zero pages */
 static bool ksm_use_zero_pages __read_mostly;
+
+/* Whether to skip unmergeable pages with exponential backoff */
+static bool ksm_smart_scan __read_mostly = true;
 
 #ifdef CONFIG_NUMA
 /* Zeroed when merging across nodes is not allowed */
@@ -2116,6 +2121,8 @@ static void cmp_and_merge_page(struct page *page, struct ksm_rmap_item *rmap_ite
 	checksum = calc_checksum(page);
 	if (rmap_item->oldchecksum != checksum) {
 		rmap_item->oldchecksum = checksum;
+		rmap_item->skip_backoff = 0;
+		rmap_item->skip_ticks = 0;
 		return;
 	}
 
@@ -2124,6 +2131,8 @@ static void cmp_and_merge_page(struct page *page, struct ksm_rmap_item *rmap_ite
 	 * appropriate zero page if the user enabled this via sysfs.
 	 */
 	if (ksm_use_zero_pages && (checksum == zero_checksum)) {
+		rmap_item->skip_backoff = 0;
+		rmap_item->skip_ticks = 0;
 		struct vm_area_struct *vma;
 
 		mmap_read_lock(mm);
@@ -2148,7 +2157,15 @@ static void cmp_and_merge_page(struct page *page, struct ksm_rmap_item *rmap_ite
 	}
 	tree_rmap_item =
 		unstable_tree_search_insert(rmap_item, page, &tree_page);
+	if (!tree_rmap_item && READ_ONCE(ksm_smart_scan)) {
+		u8 next = rmap_item->skip_backoff ?
+			  min_t(unsigned int, rmap_item->skip_backoff << 1, 64) : 1;
+		rmap_item->skip_backoff = next;
+		rmap_item->skip_ticks = next;
+	}
 	if (tree_rmap_item) {
+		rmap_item->skip_backoff = 0;
+		rmap_item->skip_ticks = 0;
 		bool split;
 
 		kpage = try_to_merge_two_pages(rmap_item, page,
@@ -2520,7 +2537,13 @@ static void ksm_do_scan(unsigned int scan_npages)
 		rmap_item = scan_get_next_rmap_item(&page);
 		if (!rmap_item)
 			return;
-		cmp_and_merge_page(page, rmap_item);
+		if (READ_ONCE(ksm_smart_scan) &&
+		    !(rmap_item->address & STABLE_FLAG) &&
+		    rmap_item->skip_ticks) {
+			rmap_item->skip_ticks--;
+		} else {
+			cmp_and_merge_page(page, rmap_item);
+		}
 		put_page(page);
 	}
 }
@@ -3132,6 +3155,28 @@ static ssize_t merge_across_nodes_store(struct kobject *kobj,
 KSM_ATTR(merge_across_nodes);
 #endif
 
+static ssize_t smart_scan_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%u\n", ksm_smart_scan);
+}
+
+static ssize_t smart_scan_store(struct kobject *kobj,
+				struct kobj_attribute *attr,
+				const char *buf, size_t count)
+{
+	bool value;
+	int err;
+
+	err = kstrtobool(buf, &value);
+	if (err)
+		return err;
+
+	ksm_smart_scan = value;
+	return count;
+}
+KSM_ATTR(smart_scan);
+
 static ssize_t use_zero_pages_show(struct kobject *kobj,
 				   struct kobj_attribute *attr, char *buf)
 {
@@ -3297,6 +3342,7 @@ static struct attribute *ksm_attrs[] = {
 	&stable_node_dups_attr.attr,
 	&stable_node_chains_prune_millisecs_attr.attr,
 	&use_zero_pages_attr.attr,
+	&smart_scan_attr.attr,
 	NULL,
 };
 
