@@ -196,32 +196,55 @@ struct kcompressd_state {
 int vm_kcompressd = 24;
 static struct kcompressd_state kcompressd_nodes[MAX_NUMNODES];
 
-static inline void do_swapout(struct page *page)
+static inline void count_swpout_vm_event(struct page *page);
+static void bio_associate_blkg_from_page(struct bio *bio, struct page *page);
+static void do_swapout(struct page *page)
 {
 	struct folio *folio = page_folio(page);
-	struct writeback_control wbc = {
-		.sync_mode = WB_SYNC_NONE,
-		.nr_to_write = SWAP_CLUSTER_MAX,
-		.range_start = 0,
-		.range_end = LLONG_MAX,
-		.for_reclaim = 1,
-	};
+	struct swap_info_struct *sis = page_swap_info(page);
+	struct bio *bio;
+	int ret;
 
 	if (frontswap_store(page) == 0) {
-		folio_start_writeback(folio);
-		folio_unlock(folio);
+		count_swpout_vm_event(page);
 		folio_end_writeback(folio);
-	} else {
-		__swap_writepage(page, &wbc);
+		put_page(page);
+		return;
 	}
 
+	if (unlikely(!sis || !sis->bdev)) {
+		folio_mark_dirty(folio);
+		folio_clear_reclaim(folio);
+		folio_end_writeback(folio);
+		put_page(page);
+		return;
+	}
+
+	bio = bio_alloc(sis->bdev, 1, REQ_OP_WRITE | REQ_SWAP, GFP_NOIO);
+	bio->bi_iter.bi_sector = swap_page_sector(page);
+	bio_add_page(bio, page, thp_size(page), 0);
+	bio_associate_blkg_from_page(bio, page);
+
+	ret = submit_bio_wait(bio);
+	bio_put(bio);
+
+	if (unlikely(ret)) {
+		folio_mark_dirty(folio);
+		folio_clear_reclaim(folio);
+	} else {
+		count_swpout_vm_event(page);
+	}
+
+	folio_end_writeback(folio);
 	put_page(page);
 }
 
 static bool kcompressd_store(struct page *page)
 {
+	struct folio *folio = page_folio(page);
 	struct kcompressd_state *st;
 	unsigned int sysctl_kcompressd = READ_ONCE(vm_kcompressd);
+	struct swap_info_struct *sis;
 	struct page *head = NULL;
 	unsigned long flags;
 	unsigned int queued;
@@ -233,32 +256,46 @@ static bool kcompressd_store(struct page *page)
 	if (unlikely(!READ_ONCE(st->task)))
 		return false;
 
-	if (!PageAnon(page))
+	if (!PageAnon(page) || !folio_test_swapcache(folio))
 		return false;
 
+	sis = page_swap_info(page);
 	if (!frontswap_enabled() &&
-	    !(data_race(page_swap_info(page)->flags) & SWP_SYNCHRONOUS_IO))
+	    (!sis || !sis->bdev || !(data_race(sis->flags) & SWP_SYNCHRONOUS_IO)))
 		return false;
 
+	/*
+	 * Set PG_writeback before enqueueing so kcompressd_thread can never
+	 * race ahead to folio_end_writeback(), and so pageout() keeps
+	 * PG_reclaim set until compression/write completes.
+	 */
+	folio_start_writeback(folio);
 	spin_lock_irqsave(&st->lock, flags);
 	if (kfifo_len(&st->fifo) >= sysctl_kcompressd * sizeof(page) &&
 	    unlikely(!kfifo_out(&st->fifo, &head, sizeof(page)))) {
 		spin_unlock_irqrestore(&st->lock, flags);
+		folio_end_writeback(folio);
 		return false;
 	}
 	get_page(page);
 	queued = kfifo_in(&st->fifo, &page, sizeof(page));
 	spin_unlock_irqrestore(&st->lock, flags);
 
-	if (likely(queued))
-		wake_up_interruptible(&st->wait);
-	else
+	if (unlikely(!queued)) {
 		put_page(page);
+		folio_end_writeback(folio);
+		if (head)
+			do_swapout(head);
+		return false;
+	}
+
+	folio_unlock(folio);
+	wake_up_interruptible(&st->wait);
 
 	if (head)
 		do_swapout(head);
 
-	return queued != 0;
+	return true;
 }
 
 static int kcompressd_thread(void *p)

@@ -212,8 +212,8 @@ int vm_swappiness = 60;
 
 bool sysctl_workingset_protection __read_mostly = true;
 u8 sysctl_anon_min_ratio __read_mostly = 15;
-u8 sysctl_clean_low_ratio __read_mostly = 0;
-u8 sysctl_clean_min_ratio __read_mostly = 15;
+u8 sysctl_clean_low_ratio __read_mostly = 10;
+u8 sysctl_clean_min_ratio __read_mostly = 3;
 static u64 sysctl_anon_min_ratio_kb __read_mostly;
 static u64 sysctl_clean_low_ratio_kb __read_mostly;
 static u64 sysctl_clean_min_ratio_kb __read_mostly;
@@ -3354,7 +3354,9 @@ static void prepare_workingset_protection(pg_data_t *pgdat, struct scan_control 
 		sc->anon_below_min = 0;
 	}
 
-	if (sysctl_clean_low_ratio || sysctl_clean_min_ratio) {
+	if ((sysctl_clean_low_ratio || sysctl_clean_min_ratio) &&
+	    sc->priority > DEF_PRIORITY / 2 &&
+	    can_reclaim_anon_pages(sc->target_mem_cgroup, pgdat->node_id, sc)) {
 		unsigned long reclaimable_file =
 			node_page_state(pgdat, NR_ACTIVE_FILE) +
 			node_page_state(pgdat, NR_INACTIVE_FILE) +
@@ -5329,10 +5331,10 @@ static int isolate_folios(struct lruvec *lruvec, struct scan_control *sc, int sw
 	 * available from the same generation, interpret swappiness 1 as file
 	 * first and 200 as anon first.
 	 */
-	if (!swappiness)
-		type = LRU_GEN_FILE;
-	else if (sc->clean_below_min)
+	if (sc->clean_below_min && swappiness)
 		type = LRU_GEN_ANON;
+	else if (!swappiness)
+		type = LRU_GEN_FILE;
 	else if (sc->anon_below_min)
 		type = LRU_GEN_FILE;
 	else if (sc->clean_below_low)
@@ -5662,10 +5664,6 @@ static int shrink_one(struct lruvec *lruvec, struct scan_control *sc)
 	 */
 	if (!current_is_kswapd())
 		mem_cgroup_calculate_protection_path(NULL, memcg);
-
-	if (READ_ONCE(sysctl_workingset_protection) && sc->clean_below_min &&
-	    !can_reclaim_anon_pages(memcg, pgdat->node_id, sc))
-		return 0;
 
 	if (mem_cgroup_below_min(NULL, memcg))
 		return MEMCG_LRU_YOUNG;
