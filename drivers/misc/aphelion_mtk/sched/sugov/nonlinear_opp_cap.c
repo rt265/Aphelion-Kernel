@@ -1653,8 +1653,8 @@ int init_opp_cap_info(struct proc_dir_entry *dir)
 
 	for (i = 0; i < pd_count; i++) {
 		mtk_update_wl_table(i, 0); /* set default wl type = 0 */
-		set_target_margin(i, 20);
-		set_target_margin_low(i, 20);
+		set_target_margin(i, i == 0 ? 15 : (i >= 2 ? 23 : 20));
+		set_target_margin_low(i, i == 0 ? 15 : 20);
 		set_turn_point_freq(i, 0);
 	}
 
