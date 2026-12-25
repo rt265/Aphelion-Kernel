@@ -327,17 +327,18 @@ static void attach_policy_qos(struct cpufreq_policy *pol)
 		return;
 	}
 	i = g_num_clusters;
-	if (!freq_qos_add_request(&pol->constraints, &g_clusters[i].min_req,
-				  FREQ_QOS_MIN, pol->cpuinfo.min_freq) &&
-	    !freq_qos_add_request(&pol->constraints, &g_clusters[i].max_req,
-				  FREQ_QOS_MAX, pol->cpuinfo.max_freq)) {
-		g_clusters[i].first_cpu = pol->cpu;
-		g_clusters[i].min_freq = pol->cpuinfo.min_freq;
-		g_clusters[i].max_freq = pol->cpuinfo.max_freq;
-		g_clusters[i].active = true;
-		g_num_clusters++;
-	} else {
-		freq_qos_remove_request(&g_clusters[i].min_req);
+	if (freq_qos_add_request(&pol->constraints, &g_clusters[i].min_req,
+				 FREQ_QOS_MIN, pol->cpuinfo.min_freq) >= 0) {
+		if (freq_qos_add_request(&pol->constraints, &g_clusters[i].max_req,
+					 FREQ_QOS_MAX, pol->cpuinfo.max_freq) >= 0) {
+			g_clusters[i].first_cpu = pol->cpu;
+			g_clusters[i].min_freq = pol->cpuinfo.min_freq;
+			g_clusters[i].max_freq = pol->cpuinfo.max_freq;
+			g_clusters[i].active = true;
+			g_num_clusters++;
+		} else {
+			freq_qos_remove_request(&g_clusters[i].min_req);
+		}
 	}
 	mutex_unlock(&g_qos_lock);
 }
