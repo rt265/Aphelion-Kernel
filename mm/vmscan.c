@@ -5647,6 +5647,106 @@ static bool try_to_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
 	return nr_to_scan < 0;
 }
 
+
+/*
+ * KMI-safe async slab reclaim offload (kshrink_slabd).
+ * Zero struct pglist_data / struct shrinker changes.
+ * Only offloads global (memcg == NULL) non-urgent direct reclaim onto
+ * cores 0..nr_cpu_ids-2 (keeping the Prime core free for foreground UI/games).
+ */
+struct kshrink_slabd_req {
+	gfp_t gfp_mask;
+	int nid;
+	int priority;
+};
+
+static struct task_struct *kshrink_slabd_task;
+static wait_queue_head_t kshrink_slabd_wait;
+static atomic_t kshrink_slabd_pending = ATOMIC_INIT(0);
+static DEFINE_SPINLOCK(kshrink_slabd_lock);
+static struct kshrink_slabd_req kshrink_slabd_req;
+
+static bool kshrink_slabd_offload(gfp_t gfp_mask, int nid,
+				  struct mem_cgroup *memcg, int priority)
+{
+	unsigned long flags;
+
+	if (unlikely(!READ_ONCE(kshrink_slabd_task)))
+		return false;
+	if (current_is_kswapd() || (current->flags & PF_MEMALLOC))
+		return false;
+	if (priority <= DEF_PRIORITY / 2)
+		return false;
+	if (!gfpflags_allow_blocking(gfp_mask))
+		return false;
+	if (memcg && !mem_cgroup_is_root(memcg))
+		return false;
+
+	spin_lock_irqsave(&kshrink_slabd_lock, flags);
+	kshrink_slabd_req.gfp_mask = gfp_mask;
+	kshrink_slabd_req.nid = nid;
+	kshrink_slabd_req.priority = priority;
+	spin_unlock_irqrestore(&kshrink_slabd_lock, flags);
+
+	if (!atomic_xchg(&kshrink_slabd_pending, 1))
+		wake_up_interruptible(&kshrink_slabd_wait);
+	return true;
+}
+
+static int kshrink_slabd_fn(void *data)
+{
+	struct reclaim_state rs = { 0 };
+	struct kshrink_slabd_req req;
+	unsigned long flags;
+
+	current->flags |= PF_MEMALLOC | PF_KSWAPD;
+	current->reclaim_state = &rs;
+
+	while (!kthread_should_stop()) {
+		wait_event_interruptible(kshrink_slabd_wait,
+					 atomic_read(&kshrink_slabd_pending) ||
+					 kthread_should_stop());
+		if (kthread_should_stop())
+			break;
+
+		atomic_set(&kshrink_slabd_pending, 0);
+		spin_lock_irqsave(&kshrink_slabd_lock, flags);
+		req = kshrink_slabd_req;
+		spin_unlock_irqrestore(&kshrink_slabd_lock, flags);
+
+		shrink_slab(req.gfp_mask, req.nid, NULL, req.priority);
+		rs.reclaimed_slab = 0;
+	}
+
+	current->reclaim_state = NULL;
+	return 0;
+}
+
+static int __init kshrink_slabd_init(void)
+{
+	struct cpumask mask;
+
+	init_waitqueue_head(&kshrink_slabd_wait);
+	kshrink_slabd_task = kthread_run(kshrink_slabd_fn, NULL, "kshrink_slabd");
+	if (IS_ERR(kshrink_slabd_task)) {
+		pr_warn("kshrink_slabd: failed to start (%ld)\n",
+			PTR_ERR(kshrink_slabd_task));
+		kshrink_slabd_task = NULL;
+		return 0;
+	}
+
+	/* Keep kshrink_slabd off the highest-indexed Prime core on SMP. */
+	if (num_possible_cpus() > 1) {
+		cpumask_copy(&mask, cpu_possible_mask);
+		cpumask_clear_cpu(cpumask_last(&mask), &mask);
+		set_cpus_allowed_ptr(kshrink_slabd_task, &mask);
+	}
+
+	pr_info("kshrink_slabd: async global slab reclaim enabled\n");
+	return 0;
+}
+late_initcall(kshrink_slabd_init);
+
 static int shrink_one(struct lruvec *lruvec, struct scan_control *sc)
 {
 	bool success;
@@ -5682,7 +5782,8 @@ static int shrink_one(struct lruvec *lruvec, struct scan_control *sc)
 
 	success = try_to_shrink_lruvec(lruvec, sc);
 
-	shrink_slab(sc->gfp_mask, pgdat->node_id, memcg, sc->priority);
+	if (!kshrink_slabd_offload(sc->gfp_mask, pgdat->node_id, memcg, sc->priority))
+		shrink_slab(sc->gfp_mask, pgdat->node_id, memcg, sc->priority);
 
 	if (!sc->proactive)
 		vmpressure(sc->gfp_mask, memcg, false, sc->nr_scanned - scanned,
@@ -6816,8 +6917,10 @@ static void shrink_node_memcgs(pg_data_t *pgdat, struct scan_control *sc)
 
 		shrink_lruvec(lruvec, sc);
 
-		shrink_slab(sc->gfp_mask, pgdat->node_id, memcg,
-			    sc->priority);
+		if (!kshrink_slabd_offload(sc->gfp_mask, pgdat->node_id, memcg,
+					   sc->priority))
+			shrink_slab(sc->gfp_mask, pgdat->node_id, memcg,
+				    sc->priority);
 
 		/* Record the group's reclaim efficiency */
 		if (!sc->proactive)
