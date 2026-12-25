@@ -19,6 +19,7 @@
 #include <linux/kobject.h>
 #include <linux/mm.h>
 #include <linux/mutex.h>
+#include <linux/notifier.h>
 #include <linux/string.h>
 #include <linux/sysfs.h>
 #include <linux/vmstat.h>
@@ -75,6 +76,7 @@ static const struct aphelion_profile_cfg profile_table[APHELION_PROFILE_COUNT] =
 };
 
 static DEFINE_MUTEX(aphelion_profile_lock);
+static BLOCKING_NOTIFIER_HEAD(aphelion_profile_chain);
 static enum aphelion_profile_id current_profile = APHELION_PROFILE_BALANCED;
 static int last_pelt_rc;
 static struct kobject *aphelion_profile_kobj;
@@ -93,7 +95,26 @@ static void apply_profile_locked(enum aphelion_profile_id id)
 	if (cfg->dirty_wb_cs && (!old_wb || cfg->dirty_wb_cs < old_wb))
 		wakeup_flusher_threads(WB_REASON_PERIODIC);
 	current_profile = id;
+	blocking_notifier_call_chain(&aphelion_profile_chain, (unsigned long)id, NULL);
 }
+
+int aphelion_profile_register_notifier(struct notifier_block *nb)
+{
+	return blocking_notifier_chain_register(&aphelion_profile_chain, nb);
+}
+EXPORT_SYMBOL_GPL(aphelion_profile_register_notifier);
+
+int aphelion_profile_unregister_notifier(struct notifier_block *nb)
+{
+	return blocking_notifier_chain_unregister(&aphelion_profile_chain, nb);
+}
+EXPORT_SYMBOL_GPL(aphelion_profile_unregister_notifier);
+
+int aphelion_profile_get_mode(void)
+{
+	return (int)READ_ONCE(current_profile);
+}
+EXPORT_SYMBOL_GPL(aphelion_profile_get_mode);
 
 static int parse_profile_input(const char *buf, enum aphelion_profile_id *out)
 {

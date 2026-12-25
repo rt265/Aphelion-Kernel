@@ -79,6 +79,30 @@ static void _dcs_init_core_mask_table(void)
 	// return mask_table;
 }
 
+
+#include <linux/notifier.h>
+
+extern int aphelion_profile_register_notifier(struct notifier_block *nb);
+extern int aphelion_profile_get_mode(void);
+
+static int aphelion_ged_dcs_profile_cb(struct notifier_block *nb,
+				       unsigned long mode, void *data)
+{
+	/* battery/balanced: DCS ON (power saving); perf/gaming: DCS OFF (all cores armed) */
+	dcs_enable((mode >= 2) ? 0 : 1);
+	return NOTIFY_OK;
+}
+
+static struct notifier_block aphelion_ged_dcs_profile_nb = {
+	.notifier_call = aphelion_ged_dcs_profile_cb,
+};
+
+static void aphelion_ged_dcs_profile_init(void)
+{
+	dcs_enable((aphelion_profile_get_mode() >= 2) ? 0 : 1);
+	aphelion_profile_register_notifier(&aphelion_ged_dcs_profile_nb);
+}
+
 GED_ERROR ged_dcs_init_platform_info(void)
 {
 	struct device_node *dcs_node = NULL;
@@ -122,6 +146,7 @@ GED_ERROR ged_dcs_init_platform_info(void)
 	g_adjust_dcs_ratio_th = 20;
 	g_adjust_dcs_fr_cnt = 12;
 	g_adjust_dcs_non_dcs_th = 20;
+	aphelion_ged_dcs_profile_init();
 
 
 	return ret;

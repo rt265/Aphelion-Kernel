@@ -1631,6 +1631,54 @@ void set_gear_uclamp_max(int gearid, int val)
 EXPORT_SYMBOL_GPL(set_gear_uclamp_max);
 #endif
 
+
+extern int aphelion_profile_register_notifier(struct notifier_block *nb);
+extern int aphelion_profile_get_mode(void);
+
+static void aphelion_apply_sugov_margins(int mode)
+{
+	int i, m_lit, m_big, m_prm;
+
+	switch (mode) {
+	case 0: /* battery */
+		m_lit = 10; m_big = 15; m_prm = 18;
+		break;
+	case 2: /* performance */
+		m_lit = 20; m_big = 23; m_prm = 25;
+		break;
+	case 3: /* gaming */
+		m_lit = 25; m_big = 25; m_prm = 25;
+		break;
+	default: /* balanced */
+		m_lit = 15; m_big = 20; m_prm = 23;
+		break;
+	}
+
+	for (i = 0; i < pd_count; i++) {
+		int m = (i == 0) ? m_lit : (i >= 2 ? m_prm : m_big);
+		int ml = (i == 0) ? m_lit : m_big;
+		set_target_margin(i, m);
+		set_target_margin_low(i, ml);
+	}
+}
+
+static int aphelion_sugov_profile_cb(struct notifier_block *nb,
+				     unsigned long mode, void *data)
+{
+	aphelion_apply_sugov_margins((int)mode);
+	return NOTIFY_OK;
+}
+
+static struct notifier_block aphelion_sugov_profile_nb = {
+	.notifier_call = aphelion_sugov_profile_cb,
+};
+
+static void aphelion_sugov_profile_init(void)
+{
+	aphelion_apply_sugov_margins(aphelion_profile_get_mode());
+	aphelion_profile_register_notifier(&aphelion_sugov_profile_nb);
+}
+
 int init_opp_cap_info(struct proc_dir_entry *dir)
 {
 	int ret, i;
@@ -1677,6 +1725,7 @@ int init_opp_cap_info(struct proc_dir_entry *dir)
 	init_adaptive_margin();
 
 	register_fpsgo_sugov_hooks();
+	aphelion_sugov_profile_init();
 
 	return ret;
 }
