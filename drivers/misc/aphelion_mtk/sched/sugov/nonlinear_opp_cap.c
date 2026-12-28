@@ -479,6 +479,10 @@ void init_sbb_cpu_data(void)
 
 	for_each_possible_cpu(cpu) {
 		data = kcalloc(1, sizeof(struct sbb_cpu_data), GFP_KERNEL);
+		if (!data) {
+			pr_err("%s: failed to alloc sbb_cpu_data for cpu%d\n", __func__, cpu);
+			return;
+		}
 		per_cpu(sbb, cpu) = data;
 	}
 }

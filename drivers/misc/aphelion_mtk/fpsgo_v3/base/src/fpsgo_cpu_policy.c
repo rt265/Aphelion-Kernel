@@ -50,6 +50,14 @@ void fpsgo_cpu_policy_init(void)
 
 	opp_count = kcalloc(policy_num, sizeof(int), GFP_KERNEL);
 	opp_table = kcalloc(policy_num, sizeof(unsigned int *), GFP_KERNEL);
+	if (!opp_count || !opp_table) {
+		kfree(opp_count);
+		kfree(opp_table);
+		opp_count = NULL;
+		opp_table = NULL;
+		policy_num = 0;
+		return;
+	}
 
 	num = 0;
 	for_each_possible_cpu(cpu) {
@@ -68,6 +76,17 @@ void fpsgo_cpu_policy_init(void)
 		}
 		opp_count[num] = count;
 		opp_table[num] = kcalloc(count, sizeof(unsigned int), GFP_KERNEL);
+		if (!opp_table[num]) {
+			while (num-- > 0)
+				kfree(opp_table[num]);
+			kfree(opp_table);
+			kfree(opp_count);
+			opp_table = NULL;
+			opp_count = NULL;
+			policy_num = 0;
+			cpufreq_cpu_put(policy);
+			return;
+		}
 		count = 0;
 		cpufreq_for_each_entry(pos, policy->freq_table) {
 			opp_table[num][count] = pos->frequency;
@@ -98,17 +117,29 @@ int fpsgo_get_cpu_opp_info(int **opp_cnt, unsigned int ***opp_tbl)
 	*opp_cnt = kcalloc(policy_num, sizeof(int), GFP_KERNEL);
 	*opp_tbl = kcalloc(policy_num, sizeof(unsigned int *), GFP_KERNEL);
 
-	if (*opp_cnt == NULL || *opp_tbl == NULL)
-		return -1;
+	if (!opp_count || !opp_table || *opp_cnt == NULL || *opp_tbl == NULL) {
+		kfree(*opp_cnt);
+		kfree(*opp_tbl);
+		*opp_cnt = NULL;
+		*opp_tbl = NULL;
+		return -ENOMEM;
+	}
 
 	for (i = 0; i < policy_num; i++) {
-
 		(*opp_cnt)[i] = opp_count[i];
 		(*opp_tbl)[i] = kcalloc(opp_count[i], sizeof(unsigned int), GFP_KERNEL);
+		if (!(*opp_tbl)[i]) {
+			while (i-- > 0)
+				kfree((*opp_tbl)[i]);
+			kfree(*opp_tbl);
+			kfree(*opp_cnt);
+			*opp_tbl = NULL;
+			*opp_cnt = NULL;
+			return -ENOMEM;
+		}
 
 		for (j = 0; j < opp_count[i]; j++)
 			(*opp_tbl)[i][j] = opp_table[i][j];
-
 	}
 
 	return 0;

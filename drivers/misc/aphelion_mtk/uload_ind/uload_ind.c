@@ -3,13 +3,15 @@
  * Clean-room MT6897 uload_ind CPU over-utilization indicator.
  */
 
+#include <linux/cpumask.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 
 typedef void (*load_track_cb_t)(unsigned int loading);
-extern int reg_loading_tracking_sp(load_track_cb_t cb);
+extern int reg_loading_tracking_sp(load_track_cb_t cb, unsigned long polling_ms,
+				   const struct cpumask *cpus);
 extern int unreg_loading_tracking_sp(load_track_cb_t cb);
 
 static unsigned int g_curr_loading;
@@ -34,7 +36,7 @@ static const struct proc_ops uload_fops = {
 
 static int __init uload_ind_init(void)
 {
-	reg_loading_tracking_sp(uload_cb);
+	reg_loading_tracking_sp(uload_cb, 1000UL, cpu_possible_mask);
 	g_proc_dir = proc_mkdir("uload_ind_aphelion", NULL);
 	if (g_proc_dir)
 		proc_create("curr_cpu_loading", 0444, g_proc_dir, &uload_fops);

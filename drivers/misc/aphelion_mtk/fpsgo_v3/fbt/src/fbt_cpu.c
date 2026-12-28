@@ -7361,17 +7361,17 @@ static ssize_t fbt_attr_by_pid_store(struct kobject *kobj,
 		const char *buf, size_t count)
 {
 	int ret;
-	char cmd[64];
-	u32 pid;
-	int val;
-	char action;
+	char cmd[64] = {0};
+	u32 pid = 0;
+	int val = 0;
+	char action = 0;
 	struct fpsgo_attr_by_pid *attr_render = NULL;
 	struct fpsgo_boost_attr *boost_attr;
 	int delete = 0;
 
 	ret = sscanf(buf, "%63s %c %d %d", cmd, &action, &pid, &val);
-	if (ret < 1) {
-		ret = -EPERM;
+	if (ret != 4) {
+		ret = -EINVAL;
 		goto out;
 	}
 
@@ -7747,17 +7747,17 @@ static ssize_t fbt_attr_by_tid_store(struct kobject *kobj,
 		const char *buf, size_t count)
 {
 	int ret;
-	char cmd[64];
-	u32 pid;
-	int val;
-	char action;
+	char cmd[64] = {0};
+	u32 pid = 0;
+	int val = 0;
+	char action = 0;
 	struct fpsgo_attr_by_pid *attr_render = NULL;
 	struct fpsgo_boost_attr *boost_attr;
 	int delete = 0;
 
 	ret = sscanf(buf, "%63s %c %d %d", cmd, &action, &pid, &val);
-	if (ret < 1) {
-		ret = -EPERM;
+	if (ret != 4) {
+		ret = -EINVAL;
 		goto out;
 	}
 
@@ -9365,6 +9365,12 @@ void fbt_init_cpu_loading_info(void)
 
 	cpu_obv_cl_ptr = kcalloc(LOADING_CNT, sizeof(unsigned int *), GFP_ATOMIC);
 	cpu_cl_iso_ptr = kcalloc(LOADING_CNT, sizeof(unsigned int *), GFP_ATOMIC);
+	if (!cpu_obv_cl_ptr || !cpu_cl_iso_ptr) {
+		kfree(cpu_obv_cl_ptr);
+		kfree(cpu_cl_iso_ptr);
+		FPSGO_LOGE("ERROR OOM\n");
+		return;
+	}
 
 	for (i = 0; i < LOADING_CNT; i++) {
 		cpu_obv_cl_ptr[i] = kcalloc(cluster_num, sizeof(unsigned int), GFP_ATOMIC);
@@ -9618,26 +9624,58 @@ int __init fbt_cpu_init(void)
 	rl_l2q_enable = 0;
 	rl_l2q_exp_times = DEFAULT_FPSGO_EXP_L2Q_MULTIPLE_TIMES;
 
-	if (cluster_num <= 0)
+	if (cluster_num <= 0) {
 		FPSGO_LOGE("cpufreq policy not found");
+		return -ENODEV;
+	}
 
 	base_opp = kcalloc(cluster_num, sizeof(unsigned int), GFP_KERNEL);
-
 	clus_obv = kcalloc(cluster_num, sizeof(unsigned int), GFP_KERNEL);
-
 	clus_status = kcalloc(cluster_num, sizeof(unsigned int), GFP_KERNEL);
-
 	cpu_dvfs = kcalloc(cluster_num, sizeof(struct fbt_cpu_dvfs_info), GFP_KERNEL);
+	clus_max_cap = kcalloc(cluster_num, sizeof(int), GFP_KERNEL);
+	limit_clus_ceil = kcalloc(cluster_num, sizeof(struct fbt_syslimit), GFP_KERNEL);
+	if (!base_opp || !clus_obv || !clus_status || !cpu_dvfs ||
+	    !clus_max_cap || !limit_clus_ceil) {
+		FPSGO_LOGE("ERROR OOM in %s\n", __func__);
+		kfree(base_opp);
+		kfree(clus_obv);
+		kfree(clus_status);
+		kfree(cpu_dvfs);
+		kfree(clus_max_cap);
+		kfree(limit_clus_ceil);
+		base_opp = NULL;
+		clus_obv = NULL;
+		clus_status = NULL;
+		cpu_dvfs = NULL;
+		clus_max_cap = NULL;
+		limit_clus_ceil = NULL;
+		return -ENOMEM;
+	}
 	for (i = 0; i < cluster_num; i++) {
 		cpu_dvfs[i].power = kcalloc(nr_freq_cpu, sizeof(unsigned int), GFP_KERNEL);
 		cpu_dvfs[i].capacity_ratio = kcalloc(nr_freq_cpu, sizeof(unsigned int), GFP_KERNEL);
+		if (!cpu_dvfs[i].power || !cpu_dvfs[i].capacity_ratio) {
+			FPSGO_LOGE("ERROR OOM in %s cpu_dvfs[%d]\n", __func__, i);
+			for (i = 0; i < cluster_num; i++) {
+				kfree(cpu_dvfs[i].power);
+				kfree(cpu_dvfs[i].capacity_ratio);
+			}
+			kfree(base_opp);
+			kfree(clus_obv);
+			kfree(clus_status);
+			kfree(cpu_dvfs);
+			kfree(clus_max_cap);
+			kfree(limit_clus_ceil);
+			base_opp = NULL;
+			clus_obv = NULL;
+			clus_status = NULL;
+			cpu_dvfs = NULL;
+			clus_max_cap = NULL;
+			limit_clus_ceil = NULL;
+			return -ENOMEM;
+		}
 	}
-
-	clus_max_cap =
-		kcalloc(cluster_num, sizeof(int), GFP_KERNEL);
-
-	limit_clus_ceil =
-		kcalloc(cluster_num, sizeof(struct fbt_syslimit), GFP_KERNEL);
 
 	xgff_frame_min_cap_fp = fbt_xgff_set_min_cap;
 

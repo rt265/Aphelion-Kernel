@@ -68,7 +68,7 @@ static void qos_get_rec_addr(phys_addr_t *phys,
 static int qos_reserve_mem_init(phys_addr_t *virt,
 			   unsigned long long *size)
 {
-	int i;
+	unsigned long long i;
 	unsigned char *ptr;
 
 	if (!virt || !size || !*virt)
@@ -99,7 +99,8 @@ int qos_init_rec_share(void)
 	}
 
 	ret = qos_reserve_mem_init(&rec_virt_addr, &rec_size);
-	qos_share_sspm_setup();
+	if (!ret)
+		qos_share_sspm_setup();
 
 end:
 	return ret;
@@ -183,7 +184,7 @@ unsigned int qos_rec_get_hist_idx(void)
 EXPORT_SYMBOL_GPL(qos_rec_get_hist_idx);
 int qos_share_init_sram(void __iomem *regs, unsigned int bound)
 {
-	int i;
+	unsigned int i;
 
 	qos_share_sram_base = regs;
 	qos_share_sram_bound = bound;
@@ -192,7 +193,7 @@ int qos_share_init_sram(void __iomem *regs, unsigned int bound)
 		qos_share_sram_base, qos_share_sram_bound);
 	qos_share_use_sram = 1;
 	/* init zero except for version addr */
-	for (i = 0; i < bound; i += 4)
+	for (i = 0; bound >= 4 && i <= bound - 4; i += 4)
 		writel(0x0, qos_share_sram_base+i);
 
 	pr_info("qos share use sram = %d\n", qos_share_use_sram);
@@ -202,7 +203,7 @@ EXPORT_SYMBOL_GPL(qos_share_init_sram);
 
 int qos_share_init_sram_ext(void __iomem *regs, unsigned int bound)
 {
-	int i;
+	unsigned int i;
 
 	qos_share_sram_base_ext = regs;
 	qos_share_sram_bound_ext = bound;
@@ -211,7 +212,7 @@ int qos_share_init_sram_ext(void __iomem *regs, unsigned int bound)
 		qos_share_sram_base_ext, qos_share_sram_bound_ext);
 	qos_share_use_sram_ext = 1;
 	/* init zero except for version addr */
-	for (i = 0; i < bound; i += 4)
+	for (i = 0; bound >= 4 && i <= bound - 4; i += 4)
 		writel(0x0, qos_share_sram_base_ext+i);
 
 	pr_info("qos share use ext sram = %d\n", qos_share_use_sram_ext);
@@ -221,7 +222,8 @@ EXPORT_SYMBOL_GPL(qos_share_init_sram_ext);
 
 extern u32 qos_share_sram_read_ext(u32 offset)
 {
-	if (!qos_share_sram_base_ext || offset >= qos_share_sram_bound_ext)
+	if (!qos_share_sram_base_ext || qos_share_sram_bound_ext < 4 ||
+	    offset > qos_share_sram_bound_ext - 4)
 		return 0;
 
 	return readl(qos_share_sram_base_ext + offset);
@@ -230,7 +232,8 @@ EXPORT_SYMBOL_GPL(qos_share_sram_read_ext);
 
 extern u32 qos_share_sram_read(u32 offset)
 {
-	if (!qos_share_sram_base || offset >= qos_share_sram_bound)
+	if (!qos_share_sram_base || qos_share_sram_bound < 4 ||
+	    offset > qos_share_sram_bound - 4)
 		return 0;
 
 	return readl(qos_share_sram_base + offset);

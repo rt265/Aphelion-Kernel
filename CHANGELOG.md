@@ -17,7 +17,7 @@ All notable changes, architectural improvements, and release notes for the **Aph
 
 ### Native MT6897 Stack & GPU (`Mali-G615 r44p1`)
 - Self-contained 3-pass build embeds and audits **23 native modules** against stock ABI/kCFI baselines: `cpufreq_sugov_ext`, `cpufreq_bouncing`, `cpuqos_v3`, `load_track`, `uload_ind`, `extend_reclaim`, `scheduler`, `lenovohyperSched`, `mtk_core_ctl`, `powerhal_cpu_ctrl`, `mtk_perf_common`, `touch_boost`, `mtk_cm_mgr`, `mtk_cm_mgr_mt6897`, `mtk_qos`, `mtk_gpu_hal`, `mtk_gpu_qos`, `ged`, `mali_kbase_mt6897_r44`, `mtk_fpsgo`, `fpsgo`, `frs`, `nt36532`; `task_turbo.ko` and `mtk_gpufreq_wrapper.ko` remain stock.
-- **Mali-G615 `r44p1` release build:** `CONFIG_MALI_DEBUG := n` with trimmed debug options; the experimental CSF power/DVFS options (`CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY`, `CONFIG_MALI_MTK_GLB_PWROFF_TIMEOUT`, `CONFIG_MALI_MTK_GPU_DVFS_ASYNC`) remain disabled (`:= n`) following the v1.9.0 instant-reset regression.
+- **Mali-G615 `r44p1` release build:** `CONFIG_MALI_DEBUG := n` with trimmed debug options, plus `CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY := y`, `CONFIG_MALI_MTK_GLB_PWROFF_TIMEOUT := y`, and experimental `CONFIG_MALI_MTK_GPU_DVFS_ASYNC := y` (restored by the v1.9.0 hotfix after fixing the 1000x global-poweroff timeout bug).
 - **`powerhal_cpu_ctrl` / FPSGO:** fixed `freq_qos_add_request()` return check (eliminating live `kernel/power/qos.c` `WARN()`), edge-triggered ADPF `<80%` headroom gating, and read-only `/proc/fpsgo_aphelion` render-slot/EMA quota telemetry.
 
 ### Touch & Stylus (`driver/nt36xxx.c`)

@@ -85,7 +85,7 @@ static bool bbg_is_root_domain(u32 secid)
 	 */
 	if (!smp_load_acquire(&bbg_root_sids_valid)) {
 		u32 sids[ARRAY_SIZE(bbg_root_contexts)];
-		bool resolved_any = false;
+		bool resolved_all = true;
 		unsigned long deadline;
 
 		if (!bbg_selinux_ready())
@@ -102,14 +102,18 @@ static bool bbg_is_root_domain(u32 secid)
 		for (i = 0; i < ARRAY_SIZE(bbg_root_contexts); i++) {
 			const char *ctx = bbg_root_contexts[i];
 
-			if (security_secctx_to_secid(ctx, strlen(ctx), &sids[i]))
+			if (security_secctx_to_secid(ctx, strlen(ctx), &sids[i])) {
 				sids[i] = 0;
-			else
-				resolved_any = true;
+				resolved_all = false;
+			}
 		}
 
-		if (!resolved_any && time_before(jiffies, deadline))
+		if (!resolved_all && time_before(jiffies, deadline)) {
+			for (i = 0; i < ARRAY_SIZE(bbg_root_contexts); i++)
+				if (sids[i] && secid == sids[i])
+					return true;
 			return false;
+		}
 
 		for (i = 0; i < ARRAY_SIZE(bbg_root_contexts); i++)
 			bbg_root_sids[i] = sids[i];

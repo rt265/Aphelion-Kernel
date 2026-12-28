@@ -432,6 +432,14 @@ int grp_awr_init(void)
 	pgrp_hint = kcalloc(GROUP_ID_RECORD_MAX, sizeof(int), GFP_KERNEL);
 	pgrp_tar_act_rto_cap = kcalloc(GROUP_ID_RECORD_MAX, sizeof(int), GFP_KERNEL);
 	pgrp_tar_u_m = kcalloc(GROUP_ID_RECORD_MAX, sizeof(int), GFP_KERNEL);
+	if (!pcpu_pgrp_u || !pger_pgrp_u || !pcpu_pgrp_adpt_rto ||
+	    !pcpu_pgrp_tar_u || !pcpu_pgrp_marg || !pcpu_pgrp_act_rto_cap ||
+	    !pcpu_pgrp_wetin || !pcpu_pgrp_tar_u_grp_m || !grp_margin ||
+	    !cpu_tar_util || !pcpu_grp_wetin_sum || !cap_min || !cap_max ||
+	    !converge_thr_cap || !converge_thr_freq || !margin_for_min_opp ||
+	    !pcpu_o_u || !map_cpu_ger || !pgrp_hint ||
+	    !pgrp_tar_act_rto_cap || !pgrp_tar_u_m)
+		return -ENOMEM;
 
 	/* per cpu per group data*/
 	for_each_possible_cpu(cpu_idx) {
@@ -456,10 +464,21 @@ int grp_awr_init(void)
 			kcalloc(GROUP_ID_RECORD_MAX, sizeof(int), GFP_KERNEL);
 		pcpu_pgrp_tar_u_grp_m[cpu_idx] =
 			kcalloc(GROUP_ID_RECORD_MAX, sizeof(int), GFP_KERNEL);
+		if (!pcpu_pgrp_u[cpu_idx] || !pger_pgrp_u[cpu_idx] ||
+		    !pcpu_pgrp_adpt_rto[cpu_idx] || !pcpu_pgrp_tar_u[cpu_idx] ||
+		    !pcpu_pgrp_marg[cpu_idx] || !pcpu_pgrp_act_rto_cap[cpu_idx] ||
+		    !grp_margin[cpu_idx] || !margin_for_min_opp[cpu_idx] ||
+		    !converge_thr_cap[cpu_idx] || !converge_thr_freq[cpu_idx] ||
+		    !pcpu_pgrp_wetin[cpu_idx] || !pcpu_pgrp_tar_u_grp_m[cpu_idx])
+			return -ENOMEM;
 
 		ps = pd_get_opp_ps(0, cpu_idx, 0, true);
+		if (!ps)
+			return -EINVAL;
 		cap_max[cpu_idx] = ps->capacity;
 		ps = pd_get_opp_ps(0, cpu_idx, INT_MAX, true);
+		if (!ps)
+			return -EINVAL;
 		cap_min[cpu_idx] = ps->capacity;
 	}
 

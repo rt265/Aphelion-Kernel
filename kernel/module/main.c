@@ -2988,7 +2988,7 @@ retry_stock:
 	trace_module_load(mod);
 
 	err = do_init_module(mod);
-	if (err && is_native) {
+	if (err && err != -EEXIST && is_native) {
 		aphelion_native_mark_failed(native_name);
 		if (has_stock) {
 			pr_err("aphelion_native: %s init failed (%ld); retrying stock\n",

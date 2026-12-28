@@ -43,12 +43,10 @@ static int lz4kd_compress_crypto(struct crypto_tfm *tfm, const u8 *src,
 	int ret;
 
 	ret = lz4kd_encode(ctx->lz4kd_comp_mem, src, dst, slen, *dlen, 0);
-	if (ret < 0)
+	if (ret <= 0)
 		return -EINVAL;
 
-	if (ret)
-		*dlen = ret;
-
+	*dlen = ret;
 	return 0;
 }
 

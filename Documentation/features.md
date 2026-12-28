@@ -99,8 +99,8 @@ The 3-pass build (`scripts/build_aphelion_native.sh`) builds, audits, signs with
 - Each module is checked by `scripts/audit_native_mod.py` against stock ABI/kCFI manifests (`drivers/misc/aphelion_mtk/stock_mt6897_abi.json` or local stock `.ko` files).
 
 ### Mali-G615 `r44p1`
-- Release build for MT6897 (`CONFIG_MALI_DEBUG := n`; `MEMORY_DEBUG`, `DIAGNOSIS_MODE`, `POWER_TRANSITION_TIMEOUT_DEBUG` trimmed).
-- Enabled `CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY := y`, `CONFIG_MALI_MTK_GLB_PWROFF_TIMEOUT := y`, and experimental `CONFIG_MALI_MTK_GPU_DVFS_ASYNC := y`.
+- Release build for MT6897 (`CONFIG_MALI_DEBUG := n`; `DIAGNOSIS_MODE` and `POWER_TRANSITION_TIMEOUT_DEBUG` trimmed; `CONFIG_MALI_MTK_MEMORY_DEBUG := y` restored by the v1.9.0 hotfix).
+- Enabled `CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY := y`, `CONFIG_MALI_MTK_GLB_PWROFF_TIMEOUT := y`, and experimental `CONFIG_MALI_MTK_GPU_DVFS_ASYNC := y` (restored by the v1.9.0 hotfix after fixing the 1000x global-poweroff timeout bug).
 
 ### `powerhal_cpu_ctrl` & FPSGO Telemetry
 - Fixed `freq_qos_add_request()` return-value checks (`>= 0`) in `powerhal_cpu_ctrl` and FPSGO paths, avoiding live `kernel/power/qos.c` `WARN()` splats.

@@ -975,6 +975,7 @@ void nvt_eng_reset(void)
 {
 	//---eng reset cmds to ENG_RST_ADDR---
 	nvt_write_addr(ENG_RST_ADDR, 0x5A);
+	nvt_invalidate_page_cache();
 
 	mdelay(1);	//wait tMCU_Idle2TP_REX_Hi after TP_RST
 }
@@ -991,6 +992,7 @@ void nvt_sw_reset(void)
 {
 	//---software reset cmds to SWRST_SIF_ADDR---
 	nvt_write_addr(ts->swrst_sif_addr, 0x55);
+	nvt_invalidate_page_cache();
 
 	msleep(10);
 }
@@ -3874,6 +3876,10 @@ err_int_request_failed:
 		ts->pen_input_dev = NULL;
 	}
 //+peridot-2133,fangzhihua.wt ,change,20240419, fix for TP chanrging state
+	if (ts->charger_notif_registered) {
+		power_supply_unreg_notifier(&ts->charger_notif);
+		ts->charger_notif_registered = false;
+	}
   	if(ts->nvt_charger_notify_wq)
   	{
   		cancel_delayed_work_sync(&ts->charger_notify_work);

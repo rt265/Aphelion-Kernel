@@ -198,16 +198,19 @@ static ssize_t ged_write(struct file *filp,
 	return 0;
 }
 
+#define GED_BRIDGE_MAX_BUF_SIZE (64 * 1024)
+
 static long ged_dispatch(struct file *pFile,
 	struct GED_BRIDGE_PACKAGE *psBridgePackageKM)
 {
 	int ret = -EFAULT;
 	void *pvIn = NULL, *pvOut = NULL;
 
-	/* We make sure the both size are GE 0 integer.
-	 */
+	/* We make sure both sizes are positive and bounded. */
 	if (psBridgePackageKM->i32InBufferSize > 0 &&
-		psBridgePackageKM->i32OutBufferSize > 0) {
+		psBridgePackageKM->i32InBufferSize <= GED_BRIDGE_MAX_BUF_SIZE &&
+		psBridgePackageKM->i32OutBufferSize > 0 &&
+		psBridgePackageKM->i32OutBufferSize <= GED_BRIDGE_MAX_BUF_SIZE) {
 		int32_t inputBufferSize =
 				psBridgePackageKM->i32InBufferSize;
 

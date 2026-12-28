@@ -809,7 +809,7 @@ fastdvfs_proc_write(struct file *file, const char __user *buffer,
 
 	len = (count < (sizeof(desc) - 1)) ? count : (sizeof(desc) - 1);
 	if (copy_from_user(desc, buffer, len))
-		return 0;
+		return -EFAULT;
 	desc[len] = '\0';
 
 	// bit 0 : enable/disable FastDVFS

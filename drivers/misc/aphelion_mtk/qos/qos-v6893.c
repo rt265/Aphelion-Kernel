@@ -200,7 +200,7 @@ static const struct of_device_id mtk_qos_of_match[] = {
 
 static int mt6893_qos_remove(struct platform_device *pdev)
 {
-	qos_remove_interface(&pdev->dev);
+	mtk_qos_remove(pdev);
 	return 0;
 }
 

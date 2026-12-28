@@ -58,7 +58,7 @@ u32 qos_sram_read(u32 id)
 		return 0;
 
 	offset = m_qos->soc->sram_pin[id].offset;
-	if (!qos_sram_base || offset >= qos_sram_bound)
+	if (!qos_sram_base || qos_sram_bound < 4 || offset > qos_sram_bound - 4)
 		return 0;
 
 	return readl(qos_sram_base + offset);
@@ -75,7 +75,7 @@ void qos_sram_write(u32 id, u32 val)
 		return;
 
 	offset = m_qos->soc->sram_pin[id].offset;
-	if (!qos_sram_base || offset >= qos_sram_bound)
+	if (!qos_sram_base || qos_sram_bound < 4 || offset > qos_sram_bound - 4)
 		return;
 
 	writel(val, qos_sram_base + offset);
@@ -84,14 +84,14 @@ EXPORT_SYMBOL_GPL(qos_sram_write);
 
 void qos_sram_init(void __iomem *regs, unsigned int bound)
 {
-	int i;
+	unsigned int i;
 
 	qos_sram_base = regs;
 	qos_sram_bound = bound;
 	pr_info("qos_sram addr:0x%p len:%d\n",
 		qos_sram_base, qos_sram_bound);
 
-	for (i = 0; i < bound; i += 4)
+	for (i = 0; bound >= 4 && i <= bound - 4; i += 4)
 		writel(0x0, qos_sram_base+i);
 }
 
@@ -134,7 +134,9 @@ int mtk_qos_probe(struct platform_device *pdev,
 	qos->regs = devm_ioremap_resource(&pdev->dev, res);
 	if (IS_ERR(qos->regs))
 		return PTR_ERR(qos->regs);
-	qos_add_interface(&pdev->dev);
+	ret = qos_add_interface(&pdev->dev);
+	if (ret)
+		return ret;
 	qos->regsize = (unsigned int) resource_size(res);
 	qos_sram_init(qos->regs, qos->regsize);
 
@@ -180,6 +182,14 @@ int mtk_qos_probe(struct platform_device *pdev,
 	pr_info("mtkqos:%s done (enable=%d)\n", __func__, mtk_qos_enable);
 
 	return 0;
+}
+
+void mtk_qos_remove(struct platform_device *pdev)
+{
+	qos_remove_interface(&pdev->dev);
+	m_qos = NULL;
+	qos_sram_base = NULL;
+	qos_sram_bound = 0;
 }
 
 MODULE_LICENSE("GPL v2");

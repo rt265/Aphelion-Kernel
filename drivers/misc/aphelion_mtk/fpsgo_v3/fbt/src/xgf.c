@@ -616,6 +616,9 @@ void xgf_ema2_dump_rho(long long *rho, long long *L, int n, char *buffer)
 {
 	int i;
 
+	if (!buffer || !rho || !L || n <= 0)
+		return;
+
 	for (i = 0; i < n; i++)
 		buffer += sprintf(buffer, " %lld", rho[i]);
 	buffer += sprintf(buffer, " -");
@@ -627,6 +630,9 @@ EXPORT_SYMBOL(xgf_ema2_dump_rho);
 void xgf_ema2_dump_info_frames(long long *L, int n, char *buffer)
 {
 	int i;
+
+	if (!buffer || !L || n <= 0)
+		return;
 
 	for (i = 0; i < n; i++)
 		buffer += sprintf(buffer, " %lld", L[i]);

@@ -10,6 +10,8 @@
 #include <linux/skbuff.h>
 #include <linux/proc_fs.h>
 #include <linux/module.h>
+#include <linux/atomic.h>
+#include <linux/cred.h>
 
 #include "frs.h"
 #include "fpsgo_common.h"
@@ -137,7 +139,7 @@ int eara_nl_send_to_user(void *buf, int size)
 	void *data;
 	int ret;
 	int target_pid;
-	static int c;
+	static atomic_t c = ATOMIC_INIT(0);
 
 	if (READ_ONCE(frs_nl_sk) == NULL)
 		return -1;
@@ -164,14 +166,17 @@ int eara_nl_send_to_user(void *buf, int size)
 	pr_debug(TAG "Netlink_unicast size=%d\n", size);
 
 	ret = netlink_unicast(frs_nl_sk, skb, target_pid, MSG_DONTWAIT);
-	if (ret < 0 && c < 3) {
-		pr_debug(TAG "Send to pid %d failed %d, retry %d\n", target_pid, ret, c);
-		c++;
-	} else if (ret >= 0)
-		c = 0;
-	if (c >= 3) {
-		switch_eara(0, -1);
-		c = 0;
+	if (ret < 0) {
+		int retry = atomic_inc_return(&c);
+
+		pr_debug(TAG "Send to pid %d failed %d, retry %d\n",
+			 target_pid, ret, retry - 1);
+		if (retry >= 3) {
+			atomic_set(&c, 0);
+			switch_eara(0, -1);
+		}
+	} else {
+		atomic_set(&c, 0);
 	}
 	pr_debug(TAG "Netlink_unicast- ret=%d\n", ret);
 	return 0;
@@ -196,6 +201,10 @@ static void eara_nl_data_handler(struct sk_buff *skb)
 		return;
 	pid = NETLINK_CREDS(skb)->pid;
 	uid = NETLINK_CREDS(skb)->uid;
+	/* eara_io_service runs as system (uid 1000) on TB373FU */
+	if (!uid_eq(uid, GLOBAL_ROOT_UID) && !uid_eq(uid, KUIDT_INIT(1000)) &&
+	    !netlink_capable(skb, CAP_NET_ADMIN))
+		return;
 	seq = nlh->nlmsg_seq;
 
 	/*tsta_dprintk(

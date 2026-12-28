@@ -17,11 +17,12 @@ extern void (*touch_boost_get_cmd_fp)(int *cmd, int *enable,
 extern int (*fpsgo_wait_fstb_active_fp)(void);
 typedef void (*fpsgo_notify_is_boost_cb)(int fpsgo_is_boosting);
 extern int (*register_get_fpsgo_is_boosting_fp)(fpsgo_notify_is_boost_cb func_cb);
+extern int (*unregister_get_fpsgo_is_boosting_fp)(fpsgo_notify_is_boost_cb func_cb);
 
 struct _cpufreq {
 	int min;
 	int max;
-} _cpufreq;
+};
 
 struct boost {
 	spinlock_t touch_lock;

@@ -171,13 +171,19 @@ struct gpufreq_core_mask_info *dcs_get_avail_mask_table(void)
 	if (g_avail_mask_table)
 		return g_avail_mask_table;
 
+	if (!g_core_mask_table || g_avail_mask_num <= 0 ||
+	    g_max_core_num <= 0 || g_max_core_num > 32)
+		return g_core_mask_table;
+
 	/* mapping selected core mask */
 	g_avail_mask_table = kcalloc(g_avail_mask_num,
 		sizeof(struct gpufreq_core_mask_info), GFP_KERNEL);
+	if (!g_avail_mask_table)
+		return g_core_mask_table;
 
-	iter = 1 << (g_max_core_num - 1);
+	iter = 1U << (g_max_core_num - 1);
 
-	for (i = 0; i < g_max_core_num; i++) {
+	for (i = 0; i < g_max_core_num && j < g_avail_mask_num; i++) {
 		if (g_dcs_opp_setting & iter) {
 			*(g_avail_mask_table + j) = *(g_core_mask_table + i);
 			j++;
@@ -227,6 +233,12 @@ int dcs_set_core_mask(unsigned int core_mask, unsigned int core_num)
 	if (!g_core_mask_table) {
 		ret = GED_ERROR_FAIL;
 		GED_LOGE("null core mask table");
+		goto done_unlock;
+	}
+
+	if (!ged_dvfs_set_gpu_core_mask_fp) {
+		ret = GED_ERROR_FAIL;
+		GED_LOGE("null set_gpu_core_mask_fp");
 		goto done_unlock;
 	}
 
@@ -327,6 +339,12 @@ int dcs_restore_max_core_mask(void)
 		goto done_unlock;
 	}
 
+	if (!ged_dvfs_set_gpu_core_mask_fp) {
+		ret = GED_ERROR_FAIL;
+		GED_LOGE("null set_gpu_core_mask_fp");
+		goto done_unlock;
+	}
+
 	if (g_fix_core_num > 0)
 		ged_dvfs_set_gpu_core_mask_fp(g_fix_core_mask);
 	else
@@ -358,11 +376,15 @@ void dcs_enable(int enable)
 		g_setting_dirty = true;
 	}
 	else {
-		if (g_fix_core_num > 0)
-			ged_dvfs_set_gpu_core_mask_fp(g_fix_core_mask);
-		else
-			ged_dvfs_set_gpu_core_mask_fp(g_core_mask_table[0].mask);
-		g_cur_core_num = g_max_core_num;
+		if (ged_dvfs_set_gpu_core_mask_fp) {
+			if (g_fix_core_num > 0)
+				ged_dvfs_set_gpu_core_mask_fp(g_fix_core_mask);
+			else
+				ged_dvfs_set_gpu_core_mask_fp(g_core_mask_table[0].mask);
+			g_cur_core_num = g_max_core_num;
+		} else {
+			g_setting_dirty = true;
+		}
 		g_dcs_enable = 0;
 		trace_GPU_DVFS__Policy__DCS(g_max_core_num, g_cur_core_num, g_fix_core_mask);
 		trace_GPU_DVFS__Policy__DCS__Detail(g_core_mask_table[0].mask);

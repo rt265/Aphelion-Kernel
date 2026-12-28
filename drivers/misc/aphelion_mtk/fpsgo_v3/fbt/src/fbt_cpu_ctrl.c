@@ -438,8 +438,17 @@ static int fbt_cpu_topo_info(void)
 
 	fbt_min_freq = kcalloc(policy_num, sizeof(unsigned int), GFP_KERNEL);
 	fbt_max_freq = kcalloc(policy_num, sizeof(unsigned int), GFP_KERNEL);
+	if (!fbt_min_freq || !fbt_max_freq) {
+		kfree(fbt_min_freq);
+		kfree(fbt_max_freq);
+		fbt_min_freq = NULL;
+		fbt_max_freq = NULL;
+		return -ENOMEM;
+	}
 
 	for (i = 0; i < policy_num; i++) {
+		if (fbt_opp_cnt[i] <= 0 || !fbt_opp_tbl[i])
+			continue;
 		fbt_max_freq[i] = fbt_opp_tbl[i][0];
 		fbt_min_freq[i] = fbt_opp_tbl[i][fbt_opp_cnt[i]-1];
 #if DEBUG_LOG
@@ -452,8 +461,16 @@ static int fbt_cpu_topo_info(void)
 		sizeof(struct cpufreq_policy *), GFP_KERNEL);
 	fbt_cpu_rq = kcalloc(policy_num,
 		sizeof(struct freq_qos_request), GFP_KERNEL);
-
 	fbt_freq_min_notifier = kcalloc(policy_num, sizeof(struct notifier_block), GFP_KERNEL);
+	if (!fbt_cpu_policy || !fbt_cpu_rq || !fbt_freq_min_notifier) {
+		kfree(fbt_cpu_policy);
+		kfree(fbt_cpu_rq);
+		kfree(fbt_freq_min_notifier);
+		fbt_cpu_policy = NULL;
+		fbt_cpu_rq = NULL;
+		fbt_freq_min_notifier = NULL;
+		return -ENOMEM;
+	}
 
 	num = 0;
 
@@ -554,12 +571,11 @@ void update_userlimit_cpu_freq(int kicker, int cluster_num, struct cpu_ctrl_data
 	int *freq;
 	int i;
 
-	freq = kcalloc(policy_num,
-		sizeof(struct cpufreq_policy *), GFP_KERNEL);
+	freq = kcalloc(policy_num, sizeof(*freq), GFP_KERNEL);
 	if (!freq)
 		return;
 
-	for (i = 0; i < cluster_num; i++)
+	for (i = 0; i < cluster_num && i < policy_num; i++)
 		freq[i] = pld[i].max;
 
 	fbt_set_cpu_freq_ceiling(cluster_num, freq);
@@ -610,14 +626,22 @@ int fbt_cpu_ctrl_init(void)
 	if (g_psFbtCpuCtrlWorkQueue == NULL)
 		return -EFAULT;
 
-	fbt_cur_ceiling = kcalloc(policy_num,
-		sizeof(struct cpufreq_policy *), GFP_KERNEL);
-	fbt_last_ceiling = kcalloc(policy_num,
-		sizeof(struct cpufreq_policy *), GFP_KERNEL);
-	fbt_final_ceiling = kcalloc(policy_num,
-		sizeof(struct freq_qos_request), GFP_KERNEL);
-	fbt_cur_floor = kcalloc(policy_num,
-		sizeof(struct freq_qos_request), GFP_KERNEL);
+	fbt_cur_ceiling = kcalloc(policy_num, sizeof(*fbt_cur_ceiling), GFP_KERNEL);
+	fbt_last_ceiling = kcalloc(policy_num, sizeof(*fbt_last_ceiling), GFP_KERNEL);
+	fbt_final_ceiling = kcalloc(policy_num, sizeof(*fbt_final_ceiling), GFP_KERNEL);
+	fbt_cur_floor = kcalloc(policy_num, sizeof(*fbt_cur_floor), GFP_KERNEL);
+	if (!fbt_cur_ceiling || !fbt_last_ceiling ||
+	    !fbt_final_ceiling || !fbt_cur_floor) {
+		kfree(fbt_cur_ceiling);
+		kfree(fbt_last_ceiling);
+		kfree(fbt_final_ceiling);
+		kfree(fbt_cur_floor);
+		fbt_cur_ceiling = NULL;
+		fbt_last_ceiling = NULL;
+		fbt_final_ceiling = NULL;
+		fbt_cur_floor = NULL;
+		return -ENOMEM;
+	}
 
 	for (i = 0; i < policy_num; i++) {
 		fbt_cur_ceiling[i] = fbt_max_freq[i];
@@ -634,6 +658,17 @@ int fbt_cpu_ctrl_init(void)
 	cur_idle_time  =  kcalloc(cpu_num, sizeof(struct cpu_info), GFP_KERNEL);
 	prev_wall_time  =  kcalloc(cpu_num, sizeof(struct cpu_info), GFP_KERNEL);
 	prev_idle_time  =  kcalloc(cpu_num, sizeof(struct cpu_info), GFP_KERNEL);
+	if (!cur_wall_time || !cur_idle_time || !prev_wall_time || !prev_idle_time) {
+		kfree(cur_wall_time);
+		kfree(cur_idle_time);
+		kfree(prev_wall_time);
+		kfree(prev_idle_time);
+		cur_wall_time = NULL;
+		cur_idle_time = NULL;
+		prev_wall_time = NULL;
+		prev_idle_time = NULL;
+		return -ENOMEM;
+	}
 
 	for_each_possible_cpu(i) {
 		prev_wall_time[i].time = cur_wall_time[i].time = 0;

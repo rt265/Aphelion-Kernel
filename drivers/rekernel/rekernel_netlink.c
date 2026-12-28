@@ -110,12 +110,14 @@ static const struct nla_policy rekernel_genl_policy[REKERNEL_A_MAX + 1] = {
 
 static const struct genl_ops rekernel_genl_ops[] = {
 	{
-		.cmd  = REKERNEL_C_ADD_MONITOR_NET,
-		.doit = rekernel_genl_add_monitor_net,
+		.cmd   = REKERNEL_C_ADD_MONITOR_NET,
+		.flags = GENL_ADMIN_PERM,
+		.doit  = rekernel_genl_add_monitor_net,
 	},
 	{
-		.cmd  = REKERNEL_C_DEL_MONITOR_NET,
-		.doit = rekernel_genl_del_monitor_net,
+		.cmd   = REKERNEL_C_DEL_MONITOR_NET,
+		.flags = GENL_ADMIN_PERM,
+		.doit  = rekernel_genl_del_monitor_net,
 	},
 	{
 		.cmd  = REKERNEL_C_GET_VERSION,

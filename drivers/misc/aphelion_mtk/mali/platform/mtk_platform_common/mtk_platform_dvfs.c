@@ -153,10 +153,11 @@ void mtk_common_cal_gpu_utilization(unsigned int *pui32Loading,
 	kbase_pm_get_dvfs_metrics(kbdev, &kbdev->pm.backend.metrics.dvfs_last,
 				  diff);
 
-	delta_time = max(diff->time_busy[0] + diff->time_idle[0], 1u);
+	delta_time = max((unsigned long long)diff->time_busy[0] +
+			 diff->time_idle[0], 1ULL);
 	for (index = 0; index < NUM_PERF_COUNTERS; index++) {
 		// delta time should be the same for all PMU, so simply reuse it
-		utilisation[index] = (100 * diff->time_busy[index]) / delta_time;
+		utilisation[index] = (100ULL * diff->time_busy[index]) / delta_time;
 #if IS_ENABLED(CONFIG_MALI_MTK_DVFS_LOADING_MODE)
 		utilisation[index + NUM_PERF_COUNTERS] = diff->counterRaw[index];
 #endif /* CONFIG_MALI_MTK_DVFS_LOADING_MODE */

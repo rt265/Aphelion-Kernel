@@ -2402,7 +2402,7 @@ int kbase_csf_firmware_early_init(struct kbase_device *kbdev)
 {
 #if IS_ENABLED(CONFIG_MALI_MTK_GLB_PWROFF_TIMEOUT)
 	struct device_node *node;
-	int gpu_glb_time = DEFAULT_GLB_PWROFF_TIMEOUT_NS;
+	u32 gpu_glb_time = DEFAULT_GLB_PWROFF_TIMEOUT_NS / 1000;
 	u32 segment_id = ged_get_segment_id();
 	u32 modifier = 0;
 #endif
@@ -2424,12 +2424,14 @@ int kbase_csf_firmware_early_init(struct kbase_device *kbdev)
 	node = of_find_compatible_node(NULL, NULL, "arm,mali-valhall");
 	if (node) {
 		if (!of_property_read_u32(node, "default-glb-pwroff-timeout-us",
-			&gpu_glb_time))
-			kbdev->csf.mcu_core_pwroff_dur_ns = gpu_glb_time * 1000;
+			&gpu_glb_time)) {
+			u64 dur_ns = (u64)gpu_glb_time * 1000ULL;
 
-		kbdev->csf.mcu_core_pwroff_dur_count = convert_dur_to_core_pwroff_count(
-				kbdev, gpu_glb_time * 1000, &modifier);
-		kbdev->csf.mcu_core_pwroff_dur_count_modifier = modifier;
+			kbdev->csf.mcu_core_pwroff_dur_ns = dur_ns;
+			kbdev->csf.mcu_core_pwroff_dur_count = convert_dur_to_core_pwroff_count(
+					kbdev, dur_ns, &modifier);
+			kbdev->csf.mcu_core_pwroff_dur_count_modifier = modifier;
+		}
 		of_node_put(node);
 	}
 	dev_info(

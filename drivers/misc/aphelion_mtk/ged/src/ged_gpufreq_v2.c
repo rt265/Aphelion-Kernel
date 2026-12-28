@@ -157,11 +157,12 @@ GED_ERROR ged_gpufreq_init(void)
 			of_property_read_u32(async_dvfs_node, "async-oppnum-low",
 								&g_min_async_oppnum);
 		}
-		if (g_async_virtual_table_support) {
+		if (g_async_virtual_table_support && g_min_async_oppnum > 0) {
 			g_async_ratio_low = kcalloc(g_min_async_oppnum, sizeof(u32), GFP_KERNEL);
 			of_property_read_u32(async_dvfs_node, "async-ratio", &async_ratio_all);
-			of_property_read_u32_array(async_dvfs_node, "async-ratio-low",
-						g_async_ratio_low, g_min_async_oppnum);
+			if (g_async_ratio_low)
+				of_property_read_u32_array(async_dvfs_node, "async-ratio-low",
+							g_async_ratio_low, g_min_async_oppnum);
 		}
 		// check dts setting is reasonable
 		if (g_async_ratio_support &&
@@ -833,7 +834,7 @@ int ged_gpufreq_commit(int oppidx, int commit_type, int *bCommited)
 			mask_idx = g_virtual_stack_info_table[oppidx].mask_id;
 			oppidx_tar = g_virtual_stack_info_table[oppidx].idx;
 		} else {
-			mask_idx = g_avail_mask_num - 1;
+			mask_idx = g_avail_mask_num > 0 ? g_avail_mask_num - 1 : 0;
 			oppidx_tar = g_min_working_oppidx - (g_min_virtual_oppidx - oppidx);
 		}
 	} else if (oppidx > g_min_working_oppidx) {
@@ -841,7 +842,7 @@ int ged_gpufreq_commit(int oppidx, int commit_type, int *bCommited)
 			mask_idx = g_virtual_stack_info_table[oppidx].mask_id;
 			oppidx_tar = g_virtual_stack_info_table[oppidx].idx;
 		} else {
-			mask_idx = g_avail_mask_num - 1;
+			mask_idx = g_avail_mask_num > 0 ? g_avail_mask_num - 1 : 0;
 			oppidx_tar = g_min_stack_oppidx;
 		}
 	} else {
@@ -869,7 +870,7 @@ int ged_gpufreq_commit(int oppidx, int commit_type, int *bCommited)
 		}
 	}
 
-	if (!freqScaleUpFlag) /* freq scale down: commit freq. --> set core_mask */
+	if (!freqScaleUpFlag && ged_dvfs_gpu_freq_commit_fp) /* freq scale down: commit freq. --> set core_mask */
 		ged_dvfs_gpu_freq_commit_fp(oppidx_tar, commit_type, bCommited);
 
 	/* DCS policy enabled */
@@ -899,24 +900,28 @@ int ged_gpufreq_commit(int oppidx, int commit_type, int *bCommited)
 			mask_idx = g_stress_mask_idx;
 		}
 
-		core_mask_tar = g_mask_table[mask_idx].mask;
-		core_num_tar = g_mask_table[mask_idx].num;
-		ud_mask_bit = (ged_get_ud_mask_bit() |
-			(1 << (g_max_core_num-1))) & ((1 << (g_max_core_num)) - 1);
+		if (g_mask_table && g_max_core_num > 0 && g_max_core_num < 32 &&
+		    mask_idx < g_avail_mask_num) {
+			core_mask_tar = g_mask_table[mask_idx].mask;
+			core_num_tar = g_mask_table[mask_idx].num;
+			ud_mask_bit = (ged_get_ud_mask_bit() |
+				(1U << (g_max_core_num - 1))) & ((1U << g_max_core_num) - 1);
 
-		if ((ud_mask_bit > 0) && (mask_idx > 0)) {
-			while (!((1 << (core_num_tar-1)) & ud_mask_bit) && mask_idx) {
-				mask_idx -= 1;
-				core_mask_tar = g_mask_table[mask_idx].mask;
-				core_num_tar = g_mask_table[mask_idx].num;
+			if ((ud_mask_bit > 0) && (mask_idx > 0)) {
+				while (core_num_tar > 0 && core_num_tar <= 32 &&
+				       !((1U << (core_num_tar - 1)) & ud_mask_bit) && mask_idx) {
+					mask_idx -= 1;
+					core_mask_tar = g_mask_table[mask_idx].mask;
+					core_num_tar = g_mask_table[mask_idx].num;
+				}
 			}
-		}
 
-		dcs_set_core_mask(core_mask_tar, core_num_tar);
+			dcs_set_core_mask(core_mask_tar, core_num_tar);
+		}
 	} else
 		dcs_restore_max_core_mask();
 
-	if (freqScaleUpFlag) /* freq scale up: set core_mask --> commit freq. */
+	if (freqScaleUpFlag && ged_dvfs_gpu_freq_commit_fp) /* freq scale up: set core_mask --> commit freq. */
 		ged_dvfs_gpu_freq_commit_fp(oppidx_tar, commit_type, bCommited);
 
 	/* TODO: return value handling */
@@ -1003,12 +1008,12 @@ int ged_gpufreq_dual_commit(int gpu_oppidx, int stack_oppidx, int commit_type, i
 			commit_type = GED_DVFS_DCS_STRESS_COMMIT;
 		}
 	}
-	if (!freqScaleUpFlag) /* freq scale down: commit freq. --> set core_mask */
+	if (!freqScaleUpFlag && ged_dvfs_gpu_freq_dual_commit_fp) /* freq scale down: commit freq. --> set core_mask */
 		ged_dvfs_gpu_freq_dual_commit_fp(gpu_oppidx, oppidx_tar, bCommited);
 
 	/* DCS policy enabled */
 	if (is_dcs_enable()) {
-		if (dcs_get_dcs_stress()) {
+		if (dcs_get_dcs_stress() && g_avail_mask_num > 0 && g_mask_table) {
 			unsigned int rand;
 			int cnt = 0;
 
@@ -1023,7 +1028,7 @@ int ged_gpufreq_dual_commit(int gpu_oppidx, int stack_oppidx, int commit_type, i
 					break;
 			}
 
-			if (dcs_get_dcs_stress() > 1) {
+			if (dcs_get_dcs_stress() > 1 && g_stress_mask_idx < g_avail_mask_num) {
 				GED_LOGI("[DCS stress] set core %d -> %d, cnt=%d",
 					g_mask_table[g_stress_mask_idx].num,
 					g_mask_table[rand].num, cnt);
@@ -1033,24 +1038,28 @@ int ged_gpufreq_dual_commit(int gpu_oppidx, int stack_oppidx, int commit_type, i
 			mask_idx = g_stress_mask_idx;
 		}
 
-		core_mask_tar = g_mask_table[mask_idx].mask;
-		core_num_tar = g_mask_table[mask_idx].num;
-		ud_mask_bit = (ged_get_ud_mask_bit() |
-			(1 << (g_max_core_num-1))) & ((1 << (g_max_core_num)) - 1);
+		if (g_mask_table && g_max_core_num > 0 && g_max_core_num < 32 &&
+		    mask_idx < g_avail_mask_num) {
+			core_mask_tar = g_mask_table[mask_idx].mask;
+			core_num_tar = g_mask_table[mask_idx].num;
+			ud_mask_bit = (ged_get_ud_mask_bit() |
+				(1U << (g_max_core_num - 1))) & ((1U << g_max_core_num) - 1);
 
-		if ((ud_mask_bit > 0) && (mask_idx > 0)) {
-			while (!((1 << (core_num_tar-1)) & ud_mask_bit) && mask_idx) {
-				mask_idx -= 1;
-				core_mask_tar = g_mask_table[mask_idx].mask;
-				core_num_tar = g_mask_table[mask_idx].num;
+			if ((ud_mask_bit > 0) && (mask_idx > 0)) {
+				while (core_num_tar > 0 && core_num_tar <= 32 &&
+				       !((1U << (core_num_tar - 1)) & ud_mask_bit) && mask_idx) {
+					mask_idx -= 1;
+					core_mask_tar = g_mask_table[mask_idx].mask;
+					core_num_tar = g_mask_table[mask_idx].num;
+				}
 			}
-		}
 
-		dcs_set_core_mask(core_mask_tar, core_num_tar);
+			dcs_set_core_mask(core_mask_tar, core_num_tar);
+		}
 	} else
 		dcs_restore_max_core_mask();
 
-	if (freqScaleUpFlag) /* freq scale up: set core_mask --> commit freq. */
+	if (freqScaleUpFlag && ged_dvfs_gpu_freq_dual_commit_fp) /* freq scale up: set core_mask --> commit freq. */
 		ged_dvfs_gpu_freq_dual_commit_fp(gpu_oppidx, oppidx_tar, bCommited);
 
 	/* TODO: return value handling */

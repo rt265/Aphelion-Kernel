@@ -139,14 +139,16 @@ static void cpuqos_v3_write_pd(int pd)
 	void (*fn)(int);
 	int prev;
 
+	fn = READ_ONCE(mtk_cpuqos_set);
+	if (!fn)
+		return;
+
 	prev = this_cpu_read(cur_cpu_pd);
 	if (prev == pd)
 		return;
 
 	this_cpu_write(cur_cpu_pd, pd);
-	fn = READ_ONCE(mtk_cpuqos_set);
-	if (fn)
-		fn(pd);
+	fn(pd);
 }
 
 static void cpuqos_v3_sync_task(struct task_struct *p)

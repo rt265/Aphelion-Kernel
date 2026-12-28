@@ -1093,6 +1093,10 @@ int fpsgo_notify_adpf_hint(struct _SESSION *session)
 	else
 		vpPush->adpf_hint.workload_num = 0;
 	for (i = 0; i < vpPush->adpf_hint.workload_num; i++) {
+		if (!session->workDuration[i]) {
+			vpPush->adpf_hint.workload_num = i;
+			break;
+		}
 		vpPush->adpf_hint.workload_tcpu_arr[i] = session->workDuration[i]->durationNanos;
 		vpPush->adpf_hint.workload_ts_arr[i] = session->workDuration[i]->timeStampNanos;
 	}

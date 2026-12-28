@@ -534,24 +534,30 @@ void mtk_gpu_fence_debug_dump(int fd, int pid, int type, int timeouts)
 }
 EXPORT_SYMBOL_GPL(mtk_gpu_fence_debug_dump);
 
-void mtk_ltr_gpu_pmu_start(unsigned int interval_ns)
+bool mtk_ltr_gpu_pmu_start(unsigned int interval_ns)
 {
-	if (mtk_ltr_gpu_pmu_start_fp)
-		mtk_ltr_gpu_pmu_start_fp(interval_ns);
+	if (!mtk_ltr_gpu_pmu_start_fp)
+		return false;
+	mtk_ltr_gpu_pmu_start_fp(interval_ns);
+	return true;
 }
 EXPORT_SYMBOL_GPL(mtk_ltr_gpu_pmu_start);
 
-void mtk_ltr_gpu_pmu_stop(void)
+bool mtk_ltr_gpu_pmu_stop(void)
 {
-	if (mtk_ltr_gpu_pmu_stop_fp)
-		mtk_ltr_gpu_pmu_stop_fp();
+	if (!mtk_ltr_gpu_pmu_stop_fp)
+		return false;
+	mtk_ltr_gpu_pmu_stop_fp();
+	return true;
 }
 EXPORT_SYMBOL_GPL(mtk_ltr_gpu_pmu_stop);
 
-void mtk_swpm_gpu_pm_start(void)
+bool mtk_swpm_gpu_pm_start(void)
 {
-	if (mtk_swpm_gpu_pm_start_fp)
-		mtk_swpm_gpu_pm_start_fp();
+	if (!mtk_swpm_gpu_pm_start_fp)
+		return false;
+	mtk_swpm_gpu_pm_start_fp();
+	return true;
 }
 EXPORT_SYMBOL_GPL(mtk_swpm_gpu_pm_start);
 

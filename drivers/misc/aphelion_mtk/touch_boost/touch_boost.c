@@ -106,14 +106,14 @@ static void _cpu_ctrl_systrace(int val, const char *fmt, ...)
 
 	if (unlikely(len < 0))
 		return;
-	else if (unlikely(len == 256))
-		log[255] = '\0';
+	else if (unlikely(len >= sizeof(log)))
+		log[sizeof(log) - 1] = '\0';
 
 	len = snprintf(buf, sizeof(buf), "C|%d|%s|%d\n", my_tid, log, val);
 	if (unlikely(len < 0))
 		return;
-	else if (unlikely(len == 256))
-		buf[255] = '\0';
+	else if (unlikely(len >= sizeof(buf)))
+		buf[sizeof(buf) - 1] = '\0';
 
 	trace_touch_boost(buf);
 }
@@ -196,7 +196,10 @@ void touch_boost_get_cmd(int *cmd, int *enable,
 {
 	struct k_list *node;
 
-	wait_event_interruptible(pwr_queue, condition_get_cmd);
+	if (wait_event_interruptible(pwr_queue, condition_get_cmd)) {
+		*cmd = TOUCH_BOOST_UNKNOWN;
+		return;
+	}
 
 	mutex_lock(&tch2pwr_lock);
 
@@ -232,23 +235,25 @@ void touch_boost_get_cmd(int *cmd, int *enable,
 
 int _update_userlimit_cpufreq_min(int cid, int value)
 {
+	if (!freq_min_request || cid < 0 || cid >= policy_num)
+		return -EINVAL;
 	_cpu_ctrl_systrace(value, "tchbst_freq_c%d", cid);
 	return freq_qos_update_request(&(freq_min_request[cid]), value);
-	//return 0;
 }
 
 static void notify_touch_up_timeout(struct work_struct *work)
 {
 	int i = 0;
 
-	for (i = 0 ; i < policy_num ; i++) {
+	mutex_lock(&cpu_ctrl_lock);
+	for (i = 0; i < policy_num && i < CLUSTER_MAX; i++) {
 		if (last_boost_freq[i]) {
 			_update_userlimit_cpufreq_min(i, 0);
 			last_boost_freq[i] = 0;
 		}
 	}
-
 	WRITE_ONCE(touch_boost_on, 0);
+	mutex_unlock(&cpu_ctrl_lock);
 
 	send_boost_cmd(0);
 }
@@ -280,16 +285,18 @@ void _force_stop_touch_boost(void)
 	int i = 0;
 
 	disable_touch_boost_timer();
-	for (i = 0 ; i < policy_num ; i++) {
+	mutex_lock(&cpu_ctrl_lock);
+	for (i = 0; i < policy_num && i < CLUSTER_MAX; i++) {
 		if (last_boost_freq[i]) {
 			_update_userlimit_cpufreq_min(i, 0);
 			last_boost_freq[i] = 0;
 		}
 	}
-
-	send_boost_cmd(0);
 	WRITE_ONCE(touch_boost_on, 0);
 	force_stop_boost = 0;
+	mutex_unlock(&cpu_ctrl_lock);
+
+	send_boost_cmd(0);
 }
 
 void notify_fpsgo_is_boost(int is_boosting)
@@ -307,13 +314,11 @@ int get_fpsgo_status(void)
 {
 	int is_boosting = 0;
 
-	if (fpsgo_callback_registered == 0)
-		if (register_get_fpsgo_is_boosting_fp) {
-			register_get_fpsgo_is_boosting_fp(&notify_fpsgo_is_boost);
-			fpsgo_callback_registered = 1;
-		}
-
 	mutex_lock(&fpsgo_boost_lock);
+	if (fpsgo_callback_registered == 0 && register_get_fpsgo_is_boosting_fp) {
+		register_get_fpsgo_is_boosting_fp(&notify_fpsgo_is_boost);
+		fpsgo_callback_registered = 1;
+	}
 	is_boosting = isFpsgoBoosting;
 	mutex_unlock(&fpsgo_boost_lock);
 
@@ -357,9 +362,10 @@ void touch_boost(void)
 	/* hrtimer_start() re-arms directly without cancel+reinsert overhead */
 	enable_touch_boost_timer();
 
-	for (i = 0 ; i < policy_num ; i++) {
+	mutex_lock(&cpu_ctrl_lock);
+	for (i = 0; i < policy_num && i < CLUSTER_MAX; i++) {
 		if (boost_opp_cluster[i] >= 0 && opp_table && opp_count &&
-		    boost_opp_cluster[i] < opp_count[i]) {
+		    opp_table[i] && boost_opp_cluster[i] < opp_count[i]) {
 			target_freq = opp_table[i][boost_opp_cluster[i]];
 			freq_to_set[i].min = target_freq;
 			if (!READ_ONCE(touch_boost_on) || last_boost_freq[i] != target_freq) {
@@ -368,8 +374,8 @@ void touch_boost(void)
 			}
 		}
 	}
-
 	WRITE_ONCE(touch_boost_on, 1);
+	mutex_unlock(&cpu_ctrl_lock);
 
 	send_boost_cmd(1);
 }
@@ -381,11 +387,11 @@ static int ktchboost_thread(void *ptr)
 	my_tid = current->pid;
 
 	while (!kthread_should_stop()) {
-		wait_event_interruptible(ktchboost.wq,
+		int wret = wait_event_interruptible(ktchboost.wq,
 			atomic_read(&ktchboost.event) || kthread_should_stop());
 		if (kthread_should_stop())
 			break;
-		if (!atomic_read(&ktchboost.event))
+		if (wret || !atomic_read(&ktchboost.event))
 			continue;
 
 		atomic_dec(&ktchboost.event);
@@ -684,11 +690,13 @@ static ssize_t perfmgr_boost_opp_cluster_0_proc_write(struct file *filp,
 	if (ret < 0)
 		return ret;
 
-	if (policy_num >= 1) {
+	if (policy_num >= 1 && opp_count && opp_count[0] > 0) {
+		mutex_lock(&cpu_ctrl_lock);
 		if (value >= 0 && value < opp_count[0])
 			boost_opp_cluster[0] = value;
 		else
-			boost_opp_cluster[0] = opp_count[0]-1;
+			boost_opp_cluster[0] = opp_count[0] - 1;
+		mutex_unlock(&cpu_ctrl_lock);
 	}
 
 	return cnt;
@@ -725,11 +733,13 @@ static ssize_t perfmgr_boost_opp_cluster_1_proc_write(struct file *filp,
 	if (ret < 0)
 		return ret;
 
-	if (policy_num >= 2) {
+	if (policy_num >= 2 && opp_count && opp_count[1] > 0) {
+		mutex_lock(&cpu_ctrl_lock);
 		if (value >= 0 && value < opp_count[1])
 			boost_opp_cluster[1] = value;
 		else
-			boost_opp_cluster[1] = opp_count[1]-1;
+			boost_opp_cluster[1] = opp_count[1] - 1;
+		mutex_unlock(&cpu_ctrl_lock);
 	}
 
 	return cnt;
@@ -766,11 +776,13 @@ static ssize_t perfmgr_boost_opp_cluster_2_proc_write(struct file *filp,
 	if (ret < 0)
 		return ret;
 
-	if (policy_num >= 3) {
+	if (policy_num >= 3 && opp_count && opp_count[2] > 0) {
+		mutex_lock(&cpu_ctrl_lock);
 		if (value >= 0 && value < opp_count[2])
 			boost_opp_cluster[2] = value;
 		else
-			boost_opp_cluster[2] = opp_count[2]-1;
+			boost_opp_cluster[2] = opp_count[2] - 1;
+		mutex_unlock(&cpu_ctrl_lock);
 	}
 
 	return cnt;
@@ -1315,11 +1327,46 @@ err_free:
 
 static void __exit touch_boost_exit(void)
 {
+	int i;
+
+	touch_boost_get_cmd_fp = NULL;
+	mutex_lock(&fpsgo_boost_lock);
+	if (fpsgo_callback_registered && unregister_get_fpsgo_is_boosting_fp) {
+		unregister_get_fpsgo_is_boosting_fp(&notify_fpsgo_is_boost);
+		fpsgo_callback_registered = 0;
+	}
+	mutex_unlock(&fpsgo_boost_lock);
+	input_unregister_handler(&dbs_input_handler);
+	disable_touch_boost_timer();
+	if (ktchboost.thread && !IS_ERR(ktchboost.thread)) {
+		wake_up_interruptible(&ktchboost.wq);
+		kthread_stop(ktchboost.thread);
+		ktchboost.thread = NULL;
+	}
+	if (ktchboost.thread_interrupt && !IS_ERR(ktchboost.thread_interrupt)) {
+		kthread_stop(ktchboost.thread_interrupt);
+		ktchboost.thread_interrupt = NULL;
+	}
+	if (wq) {
+		cancel_work_sync(&mt_touch_timeout_work);
+		destroy_workqueue(wq);
+		wq = NULL;
+	}
+	remove_proc_subtree("touch_boost", NULL);
+	for (i = 0; i < policy_num; i++) {
+		if (freq_min_request && freq_qos_request_active(&freq_min_request[i]))
+			freq_qos_remove_request(&freq_min_request[i]);
+		if (freq_max_request && freq_qos_request_active(&freq_max_request[i]))
+			freq_qos_remove_request(&freq_max_request[i]);
+	}
+	kfree(freq_min_request);
+	kfree(freq_max_request);
+	freq_min_request = NULL;
+	freq_max_request = NULL;
 	kvfree(opp_count);
 	kvfree(opp_table);
-	kvfree(freq_min_request);
-	kvfree(freq_max_request);
 	kmem_cache_destroy(touch_boost_cache);
+	touch_boost_cache = NULL;
 }
 
 module_init(touch_boost_init);

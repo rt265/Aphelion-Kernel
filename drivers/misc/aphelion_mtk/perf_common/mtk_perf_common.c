@@ -16,21 +16,20 @@ MODULE_PARM_DESC(tracker_enable, "enable perf_tracker_enable() (default 0 to avo
 
 static atomic_t g_perf_tracker_on = ATOMIC_INIT(0);
 
-int get_cpu_pmu(int cpu, unsigned int *pmu_val)
+u64 get_cpu_pmu(int cpu, unsigned int offset)
 {
 	(void)cpu;
-	if (!pmu_val)
-		return -EINVAL;
-	*pmu_val = 0;
+	(void)offset;
 	return 0;
 }
 EXPORT_SYMBOL_GPL(get_cpu_pmu);
 
-void perf_tracker_enable(int on)
+int perf_tracker_enable(int on)
 {
-	if (!READ_ONCE(tracker_enable))
-		on = 0;
-	atomic_set(&g_perf_tracker_on, on ? 1 : 0);
+	int target = READ_ONCE(tracker_enable) ? (on ? 1 : 0) : 0;
+
+	atomic_set(&g_perf_tracker_on, target);
+	return (atomic_read(&g_perf_tracker_on) == target) ? 0 : -1;
 }
 EXPORT_SYMBOL_GPL(perf_tracker_enable);
 

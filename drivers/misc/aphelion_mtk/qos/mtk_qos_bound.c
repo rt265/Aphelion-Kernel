@@ -36,7 +36,7 @@ static unsigned int  qos_bound_apu_num;
 
 int is_qos_bound_enabled(void)
 {
-	return qos_bound_enabled;
+	return READ_ONCE(qos_bound_enabled);
 }
 
 void qos_bound_enable(int enable)
@@ -74,17 +74,24 @@ void qos_bound_enable(int enable)
 	}
 	smp_mb(); /* init bound before flag enabled */
 #endif
+	if (!bound) {
+		WRITE_ONCE(qos_bound_enabled, 0);
+		return;
+	}
 	if (bound->ver == QOS_BOUND_VER_TAG) {
-		qos_bound_apu = (unsigned short *)(bound);
-		qos_bound_apu += (sizeof(struct qos_bound)/sizeof(unsigned short));
-		qos_bound_apu_num = bound->apu_num;
+		unsigned short *apu = (unsigned short *)(bound);
+
+		apu += (sizeof(struct qos_bound)/sizeof(unsigned short));
+		WRITE_ONCE(qos_bound_apu, apu);
+		WRITE_ONCE(qos_bound_apu_num, bound->apu_num);
 		pr_info("mtk_qos: bound ver=0x%x apu_num=%d\n",
 				bound->ver, bound->apu_num);
-		qos_bound_enabled = enable;
+		smp_wmb(); /* publish apu pointers before enabling flag */
+		WRITE_ONCE(qos_bound_enabled, enable);
 	} else {
 		pr_info("mtk_qos: invalid bound version(0x%x, 0x%x)\n",
 				bound->ver, bound->apu_num);
-		qos_bound_enabled = false;
+		WRITE_ONCE(qos_bound_enabled, 0);
 	}
 }
 
@@ -210,16 +217,18 @@ int qos_notifier_call_chain(unsigned long val, void *v)
 
 	bound = (struct qos_bound *) v;
 
-	state = bound->state;
+	state = READ_ONCE(bound->state);
 	if (state > 0 && state <= 4) {
-		for (i = 0; (state & (1 << i)) == 0; i++)
+		for (i = 0; i < ARRAY_SIZE(qos_bound_buf) && (state & (1 << i)) == 0; i++)
 			;
-		qos_bound_count++;
-		qos_bound_buf[i]++;
+		if (i < ARRAY_SIZE(qos_bound_buf)) {
+			qos_bound_count++;
+			qos_bound_buf[i]++;
+		}
 	}
 
-	if (is_qos_bound_log_enabled() && bound->idx < QOS_BOUND_BUF_SIZE) {
-		idx = bound->idx;
+	idx = READ_ONCE(bound->idx);
+	if (is_qos_bound_log_enabled() && idx < QOS_BOUND_BUF_SIZE) {
 		stat = &bound->stats[idx];
 		pr_info("idx: %u, state: %u, num: %u, event: %u\n",
 				idx, state,
@@ -239,44 +248,50 @@ int qos_notifier_call_chain(unsigned long val, void *v)
 
 unsigned short get_qos_bound_apubw_mon(int idx, int master)
 {
+	struct qos_bound *b = READ_ONCE(bound);
+	unsigned short *apu = READ_ONCE(qos_bound_apu);
+	unsigned int apu_num = READ_ONCE(qos_bound_apu_num);
 	unsigned short *bw_val;
 
-	if (!is_qos_bound_enabled() || !bound || !qos_bound_apu)
+	if (!is_qos_bound_enabled() || !b || !apu)
 		return 0;
 
 	if (idx < 0 || idx >= QOS_BOUND_BUF_SIZE)
-		idx = bound->idx;
-	if (idx >= QOS_BOUND_BUF_SIZE)
+		idx = READ_ONCE(b->idx);
+	if (idx < 0 || idx >= QOS_BOUND_BUF_SIZE)
 		return 0;
 
-	if (master < 0 || master >= qos_bound_apu_num)
+	if (master < 0 || master >= apu_num)
 		return 0;
 
-	bw_val = qos_bound_apu + (master + idx*qos_bound_apu_num);
+	bw_val = apu + (master + idx * apu_num);
 
-	return *bw_val;
+	return READ_ONCE(*bw_val);
 }
 EXPORT_SYMBOL_GPL(get_qos_bound_apubw_mon);
 
 unsigned short get_qos_bound_apulat_mon(int idx, int master)
 {
+	struct qos_bound *b = READ_ONCE(bound);
+	unsigned short *apu = READ_ONCE(qos_bound_apu);
+	unsigned int apu_num = READ_ONCE(qos_bound_apu_num);
 	unsigned short *lat_val;
 
-	if (!is_qos_bound_enabled() || !bound || !qos_bound_apu)
+	if (!is_qos_bound_enabled() || !b || !apu)
 		return 0;
 
 	if (idx < 0 || idx >= QOS_BOUND_BUF_SIZE)
-		idx = bound->idx;
-	if (idx >= QOS_BOUND_BUF_SIZE)
+		idx = READ_ONCE(b->idx);
+	if (idx < 0 || idx >= QOS_BOUND_BUF_SIZE)
 		return 0;
 
-	if (master < 0 || master >= qos_bound_apu_num)
+	if (master < 0 || master >= apu_num)
 		return 0;
 
-	lat_val = qos_bound_apu + QOS_BOUND_BUF_SIZE*qos_bound_apu_num;
-	lat_val += (master + idx*qos_bound_apu_num);
+	lat_val = apu + QOS_BOUND_BUF_SIZE * apu_num;
+	lat_val += (master + idx * apu_num);
 
-	return *lat_val;
+	return READ_ONCE(*lat_val);
 }
 EXPORT_SYMBOL_GPL(get_qos_bound_apulat_mon);
 

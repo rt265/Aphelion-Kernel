@@ -178,25 +178,31 @@ static int cm_mgr_check_dram_type(void)
 
 static void cm_mgr_timeout_process(struct work_struct *work)
 {
-	cm_mgr_update_bw(0);
+	if (!READ_ONCE(pm_qos_update_request_status))
+		cm_mgr_update_bw(0);
 }
 
 static void cm_mgr_perf_timeout_timer_fn(struct timer_list *timer)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&cm_mgr_lock, flags);
 	if (READ_ONCE(pm_qos_update_request_status)) {
 		cm_mgr_dram_opp = -1;
 		cm_mgr_set_dram_opp_base(cm_mgr_dram_opp);
-		schedule_delayed_work(&cm_mgr_timeout_work, 1);
-
 		WRITE_ONCE(pm_qos_update_request_status, 0);
 		debounce_times_perf_down_local_set(-1);
+		schedule_delayed_work(&cm_mgr_timeout_work, 1);
 	}
+	spin_unlock_irqrestore(&cm_mgr_lock, flags);
 }
 
 static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 {
-	unsigned long expires;
+	unsigned long expires, flags;
 	int down_local;
+	bool do_update = false;
+	u32 target_bw = 0;
 
 	if (enable || READ_ONCE(pm_qos_update_request_status)) {
 		expires = jiffies + CM_MGR_PERF_TIMEOUT_MS;
@@ -208,8 +214,8 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 			return;
 
 		cancel_delayed_work(&cm_mgr_timeout_work);
+		spin_lock_irqsave(&cm_mgr_lock, flags);
 		debounce_times_perf_down_local_set(0);
-
 		perf_now = ktime_get();
 
 		if (cm_mgr_get_dram_opp_base() == -1) {
@@ -221,26 +227,33 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 		}
 
 		cm_mgr_dram_opp = cm_mgr_judge_perfs_dram_opp(cm_mgr_dram_opp);
-
-		cm_mgr_update_bw(cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp));
-
+		target_bw = cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp);
+		do_update = true;
 		WRITE_ONCE(pm_qos_update_request_status, enable);
+		spin_unlock_irqrestore(&cm_mgr_lock, flags);
 	} else {
+		spin_lock_irqsave(&cm_mgr_lock, flags);
 		down_local = debounce_times_perf_down_local_get();
-		if (down_local < 0)
+		if (down_local < 0) {
+			spin_unlock_irqrestore(&cm_mgr_lock, flags);
 			return;
+		}
 
 		++down_local;
 		debounce_times_perf_down_local_set(down_local);
 		if (down_local < debounce_times_perf_down_get()) {
 			if (cm_mgr_get_dram_opp_base() < 0) {
-				cm_mgr_update_bw(0);
+				target_bw = 0;
+				do_update = true;
 				WRITE_ONCE(pm_qos_update_request_status, enable);
 				debounce_times_perf_down_local_set(-1);
+				spin_unlock_irqrestore(&cm_mgr_lock, flags);
+				goto out_update;
+			}
+			if (ktime_ms_delta(ktime_get(), perf_now) < PERF_TIME) {
+				spin_unlock_irqrestore(&cm_mgr_lock, flags);
 				return;
 			}
-			if (ktime_ms_delta(ktime_get(), perf_now) < PERF_TIME)
-				return;
 			cm_mgr_set_dram_opp_base(-1);
 		}
 
@@ -249,16 +262,22 @@ static void cm_mgr_perf_platform_set_status_mt6897(int enable)
 			cm_mgr_dram_opp = cm_mgr_get_dram_opp_base() *
 					  debounce_times_perf_down_local_get() /
 					  debounce_times_perf_down_get();
-
-			cm_mgr_update_bw(cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp));
+			target_bw = cm_mgr_get_perfs_mt6897(cm_mgr_dram_opp);
+			do_update = true;
 		} else {
 			cm_mgr_dram_opp = -1;
 			cm_mgr_set_dram_opp_base(cm_mgr_dram_opp);
-			cm_mgr_update_bw(0);
+			target_bw = 0;
+			do_update = true;
 			WRITE_ONCE(pm_qos_update_request_status, enable);
 			debounce_times_perf_down_local_set(-1);
 		}
+		spin_unlock_irqrestore(&cm_mgr_lock, flags);
 	}
+
+out_update:
+	if (do_update)
+		cm_mgr_update_bw(target_bw);
 }
 
 static void cm_mgr_perf_set_status_mt6897(int enable)
@@ -413,14 +432,14 @@ static int platform_cm_mgr_probe(struct platform_device *pdev)
 	if (ret) {
 		pr_info("%s(%d): fail to check dram type. ret %d\n", __func__,
 			__LINE__, ret);
-		goto ERROR;
+		goto ERROR_COMMON;
 	}
 
 	ret = cm_get_base_addr();
 	if (ret) {
 		pr_info("%s(%d): fail to get cm csram base. ret %d\n", __func__,
 			__LINE__, ret);
-		goto ERROR;
+		goto ERROR_COMMON;
 	}
 
 	INIT_DELAYED_WORK(&cm_mgr_timeout_work, cm_mgr_timeout_process);
@@ -445,12 +464,23 @@ static int platform_cm_mgr_probe(struct platform_device *pdev)
 
 	return 0;
 
+ERROR_COMMON:
+	cm_mgr_common_exit();
 ERROR:
+	{
+		struct icc_path *bw_path = cm_mgr_get_bw_path();
+
+		cm_mgr_set_bw_path(NULL);
+		if (bw_path)
+			icc_put(bw_path);
+	}
 	return ret;
 }
 
 static int platform_cm_mgr_remove(struct platform_device *pdev)
 {
+	struct icc_path *bw_path;
+
 	del_timer_sync(&cm_mgr_perf_timeout_timer);
 	cancel_delayed_work_sync(&cm_mgr_timeout_work);
 	cm_mgr_unregister_hook(&local_hk);
@@ -459,7 +489,10 @@ static int platform_cm_mgr_remove(struct platform_device *pdev)
 		iounmap(csram_base);
 		csram_base = NULL;
 	}
-	icc_put(cm_mgr_get_bw_path());
+	bw_path = cm_mgr_get_bw_path();
+	cm_mgr_set_bw_path(NULL);
+	if (bw_path)
+		icc_put(bw_path);
 
 	return 0;
 }

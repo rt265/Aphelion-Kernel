@@ -3,6 +3,7 @@
  * Clean-room MT6897 load_track module.
  */
 
+#include <linux/cpumask.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -13,11 +14,13 @@ typedef void (*load_track_cb_t)(unsigned int loading);
 static DEFINE_MUTEX(g_lt_lock);
 static load_track_cb_t g_lt_cbs[MAX_LT_CB];
 
-int reg_loading_tracking_sp(load_track_cb_t cb)
+int reg_loading_tracking_sp(load_track_cb_t cb, unsigned long polling_ms,
+			    const struct cpumask *cpus)
 {
 	int i, ret = -EBUSY;
 
-	if (!cb)
+	(void)cpus;
+	if (!cb || !polling_ms)
 		return -EINVAL;
 	mutex_lock(&g_lt_lock);
 	for (i = 0; i < MAX_LT_CB; i++) {

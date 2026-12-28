@@ -236,16 +236,20 @@ int ged_bridge_query_gpu_dvfs_info(
 	if (QueryGPUDVFSInfoIn->pid)
 		ged_kpi_set_gift_target_pid(QueryGPUDVFSInfoIn->pid);
 
-	if (QueryGPUDVFSInfoIn->hint) {
-		if (QueryGPUDVFSInfoIn->gift_ratio)
-			QueryGPUDVFSInfoOut->eError =
-				ged_kpi_set_gift_status(QueryGPUDVFSInfoIn->gift_ratio);
-		else
-			QueryGPUDVFSInfoOut->eError =
-				ged_kpi_set_gift_status(QueryGPUDVFSInfoIn->hint);
+	{
+		GED_ERROR gift_err = GED_OK;
+
+		if (QueryGPUDVFSInfoIn->hint) {
+			if (QueryGPUDVFSInfoIn->gift_ratio)
+				gift_err = ged_kpi_set_gift_status(QueryGPUDVFSInfoIn->gift_ratio);
+			else
+				gift_err = ged_kpi_set_gift_status(QueryGPUDVFSInfoIn->hint);
+		}
+		QueryGPUDVFSInfoOut->eError = ged_kpi_query_gpu_dvfs_info(
+			QueryGPUDVFSInfoOut);
+		if (gift_err != GED_OK && QueryGPUDVFSInfoOut->eError == GED_OK)
+			QueryGPUDVFSInfoOut->eError = gift_err;
 	}
-	QueryGPUDVFSInfoOut->eError = ged_kpi_query_gpu_dvfs_info(
-		QueryGPUDVFSInfoOut);
 
 	return 0;
 }

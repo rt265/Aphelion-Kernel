@@ -12,6 +12,7 @@
  *              of probing it, since this driver is built into the kernel image.
  */
 #include <linux/version.h>
+#include <linux/sched/task.h>
 #include <linux/uaccess.h>
 #include <linux/slab.h>
 #include <linux/list.h>
@@ -74,16 +75,21 @@ static void line_binder_alloc_new_buf_locked(void *data, size_t size, struct bin
 		|| (alloc->free_async_space < WARN_AHEAD_SPACE))) {
 		rcu_read_lock();
 		p = find_task_by_vpid(alloc->pid);
+		if (p)
+			get_task_struct(p);
 		rcu_read_unlock();
-		if (p != NULL && line_is_frozen(p)) {
+		if (p != NULL) {
+			if (line_is_frozen(p)) {
 #ifdef DEBUG
-			pr_info("[Re-Kernel LKM] Binder Free buffer full! from=%d | target=%d\n", task_uid(current).val, task_uid(p).val);
+				pr_info("[Re-Kernel LKM] Binder Free buffer full! from=%d | target=%d\n", task_uid(current).val, task_uid(p).val);
 #endif
-			if (rekernel_netlink_ready()) {
-				char binder_kmsg[PACKET_SIZE];
-				int len = scnprintf(binder_kmsg, sizeof(binder_kmsg), "type=Binder,bindertype=free_buffer_full,oneway=1,from_pid=%d,from=%d,target_pid=%d,target=%d,rpc_name=%s,code=%d;", task_tgid_nr(current), task_uid(current).val, task_tgid_nr(p), task_uid(p).val, "FREE_BUFFER_FULL", -1);
-				sendMessage(binder_kmsg, len);
+				if (rekernel_netlink_ready()) {
+					char binder_kmsg[PACKET_SIZE];
+					int len = scnprintf(binder_kmsg, sizeof(binder_kmsg), "type=Binder,bindertype=free_buffer_full,oneway=1,from_pid=%d,from=%d,target_pid=%d,target=%d,rpc_name=%s,code=%d;", task_tgid_nr(current), task_uid(current).val, task_tgid_nr(p), task_uid(p).val, "FREE_BUFFER_FULL", -1);
+					sendMessage(binder_kmsg, len);
+				}
 			}
+			put_task_struct(p);
 		}
 	}
 }

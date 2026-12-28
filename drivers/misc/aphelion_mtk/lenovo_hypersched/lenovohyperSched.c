@@ -13,14 +13,21 @@
 #include <linux/seq_file.h>
 #include <linux/uaccess.h>
 
+struct rq;
+struct task_struct;
+struct sched_entity;
+
 static bool g_hyper_enable;
 static unsigned long g_ux_period_ns = 1000000000UL;
 static unsigned long g_ux_runtime_ns = 200000000UL;
 static unsigned int g_ux_logctl;
 static struct proc_dir_entry *g_hyper_dir;
 
-void android_rvh_replace_next_task_fair_handler(void)
+void android_rvh_replace_next_task_fair_handler(void *data,
+	struct rq *rq, struct task_struct **p, struct sched_entity **se,
+	bool *repick, bool simple, struct task_struct *prev)
 {
+	(void)data; (void)rq; (void)p; (void)se; (void)repick; (void)simple; (void)prev;
 	/* Intentionally yielded to native scheduler.ko VIP/BORE picker. */
 }
 EXPORT_SYMBOL_GPL(android_rvh_replace_next_task_fair_handler);

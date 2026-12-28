@@ -97,7 +97,7 @@ bool susfs_is_sus_type_rcu(u32 type_value) {
 }
 
 static DEFINE_MUTEX(susfs_mutex_lock_sus_avd_allowed_hlist);
-static DEFINE_HASHTABLE(SUS_AVD_ALLOWED_HLIST, 16);
+static DEFINE_HASHTABLE(SUS_AVD_ALLOWED_HLIST, 10);
 
 struct susfs_sus_av_rule {
 	struct hlist_node node;
@@ -127,6 +127,12 @@ int susfs_add_sus_avd_allowed_by_type(u32 s_type, u32 t_type, u32 c_type, u32 or
 
 	mutex_lock(&susfs_mutex_lock_sus_avd_allowed_hlist);
 
+	entry = kzalloc(sizeof(*entry), GFP_KERNEL);
+	if (!entry) {
+		err = -ENOMEM;
+		goto unlock;
+	}
+
 	key = susfs_av_rule_hash(s_type, t_type, c_type);
 	hash_for_each_possible_safe(SUS_AVD_ALLOWED_HLIST, tmp_entry, tmp_hlist_node, node, key) {
 		if (tmp_entry->s_type == s_type &&
@@ -134,14 +140,9 @@ int susfs_add_sus_avd_allowed_by_type(u32 s_type, u32 t_type, u32 c_type, u32 or
 		    tmp_entry->c_type == c_type)
 		{
 			// Do not apply any new orig_avd_allowed for matched entry.
+			kfree(entry);
 			goto unlock;
 		}
-	}
-
-	entry = kzalloc(sizeof(*entry), GFP_ATOMIC);
-	if (!entry) {
-		err = -ENOMEM;
-		goto unlock;
 	}
 
 	entry->s_type = s_type;
@@ -1717,17 +1718,15 @@ int susfs_open_redirect_spoof_do_proc_readlink(struct inode *inode, char *tmp_bu
 		{
 			SUSFS_LOGI("spoof path '%s' to '%s'\n",
 					entry->info.target_pathname, entry->info.redirected_pathname);
-			if (strlen(entry->info.redirected_pathname) >= buflen) {
+			if (buflen <= 0 || strlen(entry->info.redirected_pathname) >= buflen) {
 				SUSFS_LOGE("buflen not big enough\n");
 				srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
 				return -ENAMETOOLONG;
 			}
-			strscpy(tmp_buf, entry->info.redirected_pathname, SUSFS_MAX_LEN_PATHNAME - 1);
 			{
-				int ret_len = strlen(entry->info.redirected_pathname);
-
+				ssize_t ret_len = strscpy(tmp_buf, entry->info.redirected_pathname, buflen);
 				srcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
-				return ret_len;
+				return ret_len < 0 ? -ENAMETOOLONG : (int)ret_len;
 			}
 		}
 	}
@@ -1821,6 +1820,7 @@ static DEFINE_MUTEX(susfs_mutex_lock_priority_uid_filter);
  * Protected by susfs_mutex_lock_priority_uid_filter.
  */
 static char *susfs_priority_app_strings = NULL;
+static u64 susfs_priority_uid_filter_gen;
 /* Ensures that there is only one resolving thread running at the same time */
 static atomic_t susfs_priority_app_strings_running = ATOMIC_INIT(0);
 
@@ -2087,11 +2087,12 @@ void susfs_set_priority_uid_filter(void __user **user_info) {
 	kvfree(susfs_priority_app_strings);
 	susfs_priority_app_strings = new_app_strings;
 	new_app_strings = NULL;
+	susfs_priority_uid_filter_gen++;
 	if (!is_uid_filter_set_before)
 		is_uid_filter_set_before = true;
 	mutex_unlock(&susfs_mutex_lock_priority_uid_filter);
-	synchronize_rcu();
-	kfree_rcu(old_bitmap, rcu);
+	if (old_bitmap)
+		kfree_rcu(old_bitmap, rcu);
 
 	SUSFS_LOGI("the priority uid filter is set\n");
 	err = 0;
@@ -2122,6 +2123,7 @@ static int susfs_priority_app_strings_worker(void *data) {
 	struct cred *orig_cred = NULL;
 	char *app_strings = NULL;
 	size_t app_str_len = 0;
+	u64 gen = 0;
 	int ret = 0;
 
 	/*
@@ -2138,8 +2140,10 @@ static int susfs_priority_app_strings_worker(void *data) {
 	if (susfs_priority_app_strings) {
 		app_str_len = strlen(susfs_priority_app_strings);
 		app_strings = kvmalloc(app_str_len + 1, GFP_KERNEL | __GFP_ZERO);
-		if (app_strings)
+		if (app_strings) {
 			memcpy(app_strings, susfs_priority_app_strings, app_str_len + 1);
+			gen = susfs_priority_uid_filter_gen;
+		}
 	}
 	mutex_unlock(&susfs_mutex_lock_priority_uid_filter);
 
@@ -2160,12 +2164,14 @@ static int susfs_priority_app_strings_worker(void *data) {
 	 * the new one, which is then published to the readers.
 	 */
 	mutex_lock(&susfs_mutex_lock_priority_uid_filter);
-	old_bitmap = rcu_dereference_protected(priority_uid_filter_bitmap, lockdep_is_held(&susfs_mutex_lock_priority_uid_filter));
-	rcu_assign_pointer(priority_uid_filter_bitmap, new_bitmap);
-	new_bitmap = NULL;
+	if (gen == susfs_priority_uid_filter_gen) {
+		old_bitmap = rcu_dereference_protected(priority_uid_filter_bitmap, lockdep_is_held(&susfs_mutex_lock_priority_uid_filter));
+		rcu_assign_pointer(priority_uid_filter_bitmap, new_bitmap);
+		new_bitmap = NULL;
+	}
 	mutex_unlock(&susfs_mutex_lock_priority_uid_filter);
-	synchronize_rcu();
-	kfree_rcu(old_bitmap, rcu);
+	if (old_bitmap)
+		kfree_rcu(old_bitmap, rcu);
 
 	SUSFS_LOGI("the uids of the priority uid filter are resolved again\n");
 

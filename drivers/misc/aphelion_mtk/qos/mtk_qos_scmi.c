@@ -34,21 +34,16 @@ static void qos_scmi_handler(u32 r_feature_id, scmi_tinysys_report *report)
 	unsigned int cmd, arg;
 
 
-	/* need fix */
-	//mtk_ipi_recv(&sspm_ipidev, IPIR_I_QOS);
-
-		cmd = report->p1;
-		arg = report->p2;
-
-		if (cmd == QOS_IPI_QOS_BOUND)
-			qos_notifier_call_chain(
-					arg,
-					get_qos_bound());
-		else
-			pr_info("wrong QoS IPI command: %d\n", cmd);
-
-
+	if (!report)
 		return;
+
+	cmd = report->p1;
+	arg = report->p2;
+
+	if (cmd == QOS_IPI_QOS_BOUND)
+		qos_notifier_call_chain(arg, get_qos_bound());
+	else
+		pr_info("wrong QoS IPI command: %d\n", cmd);
 }
 #endif
 
@@ -126,7 +121,7 @@ static void qos_sspm_enable(void)
 void qos_ipi_init(struct mtk_qos *qos)
 {
 #if IS_ENABLED(CONFIG_MTK_TINYSYS_SCMI)
-	unsigned int ret;
+	int ret;
 
 	_tinfo = get_scmi_tinysys_info();
 	if (!_tinfo || !_tinfo->sdev) {

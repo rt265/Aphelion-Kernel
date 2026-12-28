@@ -22,7 +22,7 @@ static ssize_t qos_bound_enable_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 
-	qos_bound_enable(val);
+	qos_bound_enable(!!val);
 
 	return count;
 }
@@ -41,7 +41,7 @@ static ssize_t qos_bound_stress_enable_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 
-	qos_bound_stress_enable(val);
+	qos_bound_stress_enable(!!val);
 
 	return count;
 }
@@ -60,7 +60,7 @@ static ssize_t qos_bound_log_enable_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 
-	qos_bound_log_enable(val);
+	qos_bound_log_enable(!!val);
 
 	return count;
 }

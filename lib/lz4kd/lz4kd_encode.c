@@ -85,7 +85,8 @@ static int out_tail(
 	const uint_fast32_t nr_mask = mask(nr_log2);
 	const uint_fast32_t r_log2 = TAG_BITS_MAX - (off_log2 + nr_log2);
 	const uint_fast32_t nr_bytes_now = u_32(in_end - nr0);
-	if (encoded_bytes_min(nr_log2, nr_bytes_now) > u_32(out_end - out_at))
+	if (unlikely(out_at > out_end) ||
+	    encoded_bytes_min(nr_log2, nr_bytes_now) > u_32(out_end - out_at))
 		return LZ4K_STATUS_INCOMPRESSIBLE;
 	if (nr_bytes_now < nr_mask) {
 		/* caller guarantees at least one nr-byte */
@@ -141,6 +142,13 @@ static uint8_t *out_non_repeat(
 	const uint_fast32_t nr_bytes_max = u_32(r - nr0);
 	const uint_fast32_t nr_mask = mask(nr_log2),
 		r_log2 = TAG_BITS_MAX - (off_log2 + nr_log2);
+	const uint_fast32_t copy_bytes = nr_bytes_max ?
+		(uint_fast32_t)round_up_to_log2(nr_bytes_max, NR_COPY_LOG2) :
+		NR_COPY_MIN;
+	const uint_fast32_t needed = TAG_BYTES_MAX + copy_bytes +
+		(nr_bytes_max < nr_mask ? 0 : size_bytes_count(nr_bytes_max - nr_mask));
+	if (unlikely(out_at > out_end || needed > (uint_fast32_t)(out_end - out_at)))
+		return NULL;
 	if (likely(nr_bytes_max < nr_mask)) {
 		utag |= (nr_bytes_max << (off_log2 + r_log2));
 		m_copy(out_at, &utag, TAG_BYTES_MAX);
@@ -157,23 +165,37 @@ static uint8_t *out_non_repeat(
 
 inline static uint8_t *out_r_bytes_left(
 	uint8_t *out_at,
+	uint8_t *const out_end,
 	uint_fast32_t r_bytes_max,
 	const uint_fast32_t nr_log2,
 	const uint_fast32_t off_log2)
 {
 	const uint_fast32_t r_mask = mask(TAG_BITS_MAX - (off_log2 + nr_log2));
-	return likely(r_bytes_max - REPEAT_MIN < r_mask) ?
-		out_at : out_size_bytes(out_at, r_bytes_max - REPEAT_MIN - r_mask);
+	uint_fast32_t bytes_left;
+	if (unlikely(!out_at || out_at > out_end))
+		return NULL;
+	if (likely(r_bytes_max - REPEAT_MIN < r_mask))
+		return out_at;
+	bytes_left = r_bytes_max - REPEAT_MIN - r_mask;
+	if (unlikely(size_bytes_count(bytes_left) > (uint_fast32_t)(out_end - out_at)))
+		return NULL;
+	return out_size_bytes(out_at, bytes_left);
 }
 
 static uint8_t *out_repeat(
 	uint8_t *out_at,
+	uint8_t *const out_end,
 	uint_fast32_t utag,
 	uint_fast32_t r_bytes_max,
 	const uint_fast32_t nr_log2,
 	const uint_fast32_t off_log2)
 {
 	const uint_fast32_t r_mask = mask(TAG_BITS_MAX - (off_log2 + nr_log2));
+	const uint_fast32_t needed = TAG_BYTES_MAX +
+		(r_bytes_max - REPEAT_MIN < r_mask ? 0 :
+		 size_bytes_count(r_bytes_max - REPEAT_MIN - r_mask));
+	if (unlikely(out_at > out_end || needed > (uint_fast32_t)(out_end - out_at)))
+		return NULL;
 	if (likely(r_bytes_max - REPEAT_MIN < r_mask)) {
 		utag |= ((r_bytes_max - REPEAT_MIN) << off_log2);
 		m_copy(out_at, &utag, TAG_BYTES_MAX);
@@ -195,7 +217,7 @@ uint8_t *lz4kd_out_repeat(
 	const uint_fast32_t off_log2,
 	const bool check_out)
 {
-	return out_repeat(out_at, utag, r_bytes_max, nr_log2, off_log2);
+	return out_repeat(out_at, out_end, utag, r_bytes_max, nr_log2, off_log2);
 }
 
 inline static uint8_t *out_tuple(
@@ -210,7 +232,7 @@ inline static uint8_t *out_tuple(
 {
 	update_utag(r_bytes_max, &utag, nr_log2, off_log2);
 	out_at = out_non_repeat(out_at, out_end, utag, nr0, r, nr_log2, off_log2);
-	return out_r_bytes_left(out_at, r_bytes_max, nr_log2, off_log2);
+	return out_r_bytes_left(out_at, out_end, r_bytes_max, nr_log2, off_log2);
 }
 
 uint8_t *lz4kd_out_tuple(
@@ -324,11 +346,13 @@ static int encode_any(
 		r_end = repeat_end(q, r, in_end_safe, in_end);
 		r_bytes_max = u_32(r_end - r);
 		if (unlikely(nr0 == r))
-			out_at = out_repeat(out_at, utag, r_bytes_max,
+			out_at = out_repeat(out_at, out_end, utag, r_bytes_max,
 					    NR_LOG2, OFF_LOG2);
 		else
 			out_at = out_tuple(out_at, out_end, utag, nr0, r, r_bytes_max,
 					    NR_LOG2, OFF_LOG2);
+		if (unlikely(!out_at))
+			return LZ4K_STATUS_INCOMPRESSIBLE;
 		if (unlikely((r += r_bytes_max) > in_end_safe))
 			return out_tail2(out_at, out_end, out, r, in_end,
 					 NR_LOG2, OFF_LOG2);

@@ -405,7 +405,7 @@ void hook_rvh_set_cpus_allowed_by_task(void __always_unused *data,
 	cpumask_t avail_cpus, valid_mask, new;
 	int best_cpu;
 
-	if (cpu_paused(*dest_cpu)) {
+	if (*dest_cpu < nr_cpu_ids && cpu_paused(*dest_cpu)) {
 		cpumask_andnot(&avail_cpus, cpu_valid_mask, cpu_pause_mask);
 
 		best_cpu = cpumask_any_and_distribute(&avail_cpus, new_mask);

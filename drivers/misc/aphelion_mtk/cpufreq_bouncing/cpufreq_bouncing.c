@@ -11,6 +11,7 @@
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/mutex.h>
+#include <linux/topology.h>
 
 static bool enable;
 static bool self_activate;
@@ -65,12 +66,19 @@ int cb_ceiling_free_enable(bool en)
 }
 EXPORT_SYMBOL_GPL(cb_ceiling_free_enable);
 
-void cb_update(int cid, unsigned int cur_freq)
+void cb_update(struct cpufreq_policy *policy, unsigned int cur_freq)
 {
 	u64 now, hold_ns;
 	unsigned long flags;
+	int cid;
 
-	if (!READ_ONCE(enable) || cid < 0 || cid >= CB_MAX_CLUSTERS)
+	if (!READ_ONCE(enable) || !policy)
+		return;
+	cid = cpumask_first(policy->cpus);
+	if (cid >= nr_cpu_ids)
+		return;
+	cid = topology_cluster_id(cid);
+	if (cid < 0 || cid >= CB_MAX_CLUSTERS)
 		return;
 
 	now = ktime_get_ns();

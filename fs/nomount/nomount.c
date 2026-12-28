@@ -142,7 +142,8 @@ static bool nm_resolve_rule_from_node(struct nm_node *node, uid_t fsuid, struct 
     out->r_path = rule->r_path;
     out->key = (unsigned long)node;
     out->node = (rule->flags & NM_FLAG_WHITEOUT) ? NULL : node;
-    if (out->node) atomic_inc(&out->node->refs);
+    if (out->node && !atomic_inc_not_zero(&out->node->refs))
+        return false;
     if (out->r_path.dentry) path_get(&out->r_path);
     return true;
 }
@@ -705,21 +706,28 @@ static int nm_hijacked_iterate_dir(struct file *file, struct dir_context *ctx)
     orig_fop = rcu_dereference(file->f_op);
     if ((nm_fop = nm_get_nm_fop(orig_fop))) {
         orig_fop = nm_fop->orig_fop;
-        if ((n = rcu_dereference(nm_fop->node)) && rcu_access_pointer(n->children) && (READ_ONCE(n->readdir_count) || nm_is_virtual_pos(ctx->pos)))
+        if ((n = rcu_dereference(nm_fop->node)) && rcu_access_pointer(n->children) &&
+            (READ_ONCE(n->readdir_count) || nm_is_virtual_pos(ctx->pos)) &&
+            atomic_inc_not_zero(&n->refs))
             dir_node = n;
     }
     rcu_read_unlock();
 
-    if (unlikely(!orig_fop || !dir_node))
+    if (unlikely(!orig_fop || !dir_node)) {
+        nm_node_put(dir_node);
         return orig_fop ? nm_call_iterate(file, ctx, orig_fop) : -ENOTDIR;
+    }
 
     if (unlikely(dir_node->flags & NM_NODE_HAS_OPAQUE)) {
         struct nm_rule *rule;
         uid_t fsuid = current_fsuid().val;
+        rcu_read_lock();
         if (!nm_is_uid_blocked(fsuid) && (rule = nm_select_rule(dir_node, fsuid)) && (rule->flags & NM_FLAG_OPAQUE))
             opaque = true;
+        rcu_read_unlock();
     }
     res = nm_iterate_view(file, ctx, orig_fop, dir_node, true, opaque);
+    nm_node_put(dir_node);
     return res;
 }
 
@@ -1276,7 +1284,7 @@ static int nm_xattr_set(const struct xattr_handler *handler, IDMAP_ARG struct de
         struct nm_inode_info *info = inode->i_private;
         const char *full_name;
 
-        if (unlikely(!info || !info->r_path.dentry)) return -ENODATA;
+        if (unlikely(!info || !info->r_path.dentry || !info->r_inode)) return -ENODATA;
         if (sb_rdonly(info->r_inode->i_sb)) return -EROFS;
         full_name = xattr_full_name(handler, name);
         if (buffer)
@@ -2712,10 +2720,12 @@ static __no_sanitize_undefined int nm_process_payload(unsigned long user_addr, u
 out_map:
     if (nr_pages == 1) kunmap(pages[0]);
     else vunmap(kaddr);
-    for (int i = 0; i < pinned; i++) {
-        struct page *head = compound_head(pages[i]);
-        if (i == 0 || head != compound_head(pages[i - 1]))
-            set_page_dirty_lock(head);
+    if (!ret) {
+        for (int i = 0; i < pinned; i++) {
+            struct page *head = compound_head(pages[i]);
+            if (i == 0 || head != compound_head(pages[i - 1]))
+                set_page_dirty_lock(head);
+        }
     }
 out:
     for (int i = 0; i < pinned; i++) put_page(pages[i]);

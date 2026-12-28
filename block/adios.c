@@ -364,7 +364,7 @@ static bool lm_update_small_buckets(struct latency_model *model,
 			u64 remaining_weight =
 				threshold_weight - (cumulative_weight - bucket->sum_of_weights);
 			if (bucket->sum_of_weights > 0) {
-				sum_latency += div_u64(bucket->weighted_sum_latency *
+				sum_latency += mul_u64_u64_div_u64(bucket->weighted_sum_latency,
 					remaining_weight, bucket->sum_of_weights);
 				sum_weight += remaining_weight;
 			}
@@ -438,9 +438,9 @@ static bool lm_update_large_buckets(struct latency_model *model,
 			u64 remaining_weight =
 				threshold_weight - (cumulative_weight - bucket->sum_of_weights);
 			if (bucket->sum_of_weights > 0) {
-				sum_latency += div_u64(bucket->weighted_sum_latency *
+				sum_latency += mul_u64_u64_div_u64(bucket->weighted_sum_latency,
 					remaining_weight, bucket->sum_of_weights);
-				sum_block_size += div_u64(bucket->weighted_sum_block_size *
+				sum_block_size += mul_u64_u64_div_u64(bucket->weighted_sum_block_size,
 					remaining_weight, bucket->sum_of_weights);
 				sum_weight += remaining_weight;
 			}
@@ -513,8 +513,8 @@ static void latency_model_update(
 		snap   = per_cpu_ptr(model->pcpu_snapshot, cpu);
 
 		for (u8 i = 0; i < LM_LAT_BUCKET_COUNT; i++) {
-			u64 sw  = pcpu_b->small_bucket[i].sum_of_weights;
-			u64 sl  = pcpu_b->small_bucket[i].weighted_sum_latency;
+			u64 sw  = READ_ONCE(pcpu_b->small_bucket[i].sum_of_weights);
+			u64 sl  = READ_ONCE(pcpu_b->small_bucket[i].weighted_sum_latency);
 			u64 dsw = sw - snap->small_bucket[i].sum_of_weights;
 			u64 dsl = sl - snap->small_bucket[i].weighted_sum_latency;
 			snap->small_bucket[i].sum_of_weights = sw;
@@ -525,9 +525,9 @@ static void latency_model_update(
 				asb->weighted_sum_latency += dsl;
 			}
 
-			u64 lw  = pcpu_b->large_bucket[i].sum_of_weights;
-			u64 ll  = pcpu_b->large_bucket[i].weighted_sum_latency;
-			u64 lb  = pcpu_b->large_bucket[i].weighted_sum_block_size;
+			u64 lw  = READ_ONCE(pcpu_b->large_bucket[i].sum_of_weights);
+			u64 ll  = READ_ONCE(pcpu_b->large_bucket[i].weighted_sum_latency);
+			u64 lb  = READ_ONCE(pcpu_b->large_bucket[i].weighted_sum_block_size);
 			u64 dlw = lw - snap->large_bucket[i].sum_of_weights;
 			u64 dll = ll - snap->large_bucket[i].weighted_sum_latency;
 			u64 dlb = lb - snap->large_bucket[i].weighted_sum_block_size;
@@ -550,8 +550,9 @@ static void latency_model_update(
 	// Whether enough time has elapsed since the last update
 	now = jiffies;
 	time_elapsed = unlikely(!new_params->base) ||
-		new_params->last_update_jiffies +
-		msecs_to_jiffies(LM_INTERVAL_THRESHOLD) <= now;
+		time_after_eq((unsigned long)now,
+			(unsigned long)(new_params->last_update_jiffies +
+			msecs_to_jiffies(LM_INTERVAL_THRESHOLD)));
 
 	// Update small buckets
 	if (small_weight && (time_elapsed ||
@@ -853,6 +854,9 @@ static int to_word_depth(struct blk_mq_hw_ctx *hctx, unsigned int qdepth)
 {
 	struct sbitmap_queue *bt = &hctx->sched_tags->bitmap_tags;
 	const unsigned int nrr = hctx->queue->nr_requests;
+
+	if (!nrr)
+		return 1;
 
 	return ((qdepth << bt->sb.shift) + nrr - 1) / nrr;
 }
@@ -1727,7 +1731,7 @@ static ssize_t adios_batch_limit_##name##_store( \
 	unsigned long max_batch; \
 	int ret; \
 	ret = kstrtoul(page, 10, &max_batch); \
-	if (ret || max_batch == 0) \
+	if (ret || max_batch == 0 || max_batch > U32_MAX) \
 		return -EINVAL; \
 	struct adios_data *ad = e->elevator_data; \
 	ad->batch_limit[optype] = max_batch; \
@@ -1772,7 +1776,7 @@ static ssize_t adios_##field##_store( \
 	return count; \
 }
 
-SYSFS_ULL_DECL(global_latency_window, 0, ULLONG_MAX)
+SYSFS_ULL_DECL(global_latency_window, 0, U64_MAX / 100)
 SYSFS_ULL_DECL(compliance_flags, 0, ULLONG_MAX)
 
 #define SYSFS_INT_DECL(field, min_val, max_val) \

@@ -2639,7 +2639,7 @@ static ssize_t fstb_debug_store(struct kobject *kobj,
 		const char *buf, size_t count)
 {
 	char *acBuffer = NULL;
-	int k_enable, klog_on;
+	int k_enable = -1, klog_on = -1;
 
 	acBuffer = kcalloc(FPSGO_SYSFS_MAX_BUFF_SIZE, sizeof(char), GFP_KERNEL);
 	if (!acBuffer)
@@ -2647,14 +2647,12 @@ static ssize_t fstb_debug_store(struct kobject *kobj,
 
 	if ((count > 0) && (count < FPSGO_SYSFS_MAX_BUFF_SIZE)) {
 		if (scnprintf(acBuffer, FPSGO_SYSFS_MAX_BUFF_SIZE, "%s", buf)) {
-			if (sscanf(acBuffer, "%d %d",
-				&k_enable, &klog_on) >= 1) {
-				if (k_enable == 0 || k_enable == 1)
-					fpsgo_ctrl2fstb_switch_fstb(k_enable);
+			int parsed = sscanf(acBuffer, "%d %d", &k_enable, &klog_on);
 
-				if (klog_on == 0 || klog_on == 1)
-					fstb_fps_klog_on = klog_on;
-			}
+			if (parsed >= 1 && (k_enable == 0 || k_enable == 1))
+				fpsgo_ctrl2fstb_switch_fstb(k_enable);
+			if (parsed >= 2 && (klog_on == 0 || klog_on == 1))
+				fstb_fps_klog_on = klog_on;
 		}
 	}
 

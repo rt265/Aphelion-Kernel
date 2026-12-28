@@ -744,7 +744,7 @@ int core_ctl_set_cpu_busy_thres(unsigned int cid, unsigned int pct)
 	unsigned long flags;
 	struct cluster_data *cluster;
 
-	if (pct > 100 || cid > 2)
+	if (pct > 100 || cid >= num_clusters)
 		return -EINVAL;
 
 	spin_lock_irqsave(&state_lock, flags);
@@ -2079,7 +2079,7 @@ static long core_ioctl_impl(struct file *filp,
 	case CORE_CTL_SET_CPU_BUSY_THRES:
 		if (core_ctl_copy_from_user(&msgKM, ubuf, sizeof(struct _CORE_CTL_PACKAGE)))
 			return -1;
-		core_ctl_set_cpu_busy_thres(msgKM.cid, msgKM.thres);
+		ret = core_ctl_set_cpu_busy_thres(msgKM.cid, msgKM.thres);
 	break;
 	default:
 		pr_info("%s: %s %d: unknown cmd %x\n",

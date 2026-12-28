@@ -3392,7 +3392,8 @@ void ged_dvfs_reset_opp_cost(int oppsize)
 		for (i = 0; i < oppsize; i++) {
 			g_aOppStat[i].ui64Active = 0;
 			g_aOppStat[i].ui64Idle = 0;
-			memset(g_aOppStat[i].uMem.aTrans, 0, sizeof(uint32_t) * oppsize);
+			if (g_aOppStat[i].uMem.aTrans)
+				memset(g_aOppStat[i].uMem.aTrans, 0, sizeof(uint32_t) * oppsize);
 		}
 	}
 }
@@ -3444,6 +3445,7 @@ static void ged_dvfs_deinit_opp_cost(void)
 		vfree(g_aOppStat[i].uMem.aTrans);
 
 	vfree(g_aOppStat);
+	g_aOppStat = NULL;
 }
 
 int ged_dvfs_init_opp_cost(void)
@@ -3470,14 +3472,22 @@ int ged_dvfs_init_opp_cost(void)
 	g_real_oppfreq_num = oppsize;
 	g_real_minfreq_idx = g_real_oppfreq_num - 1;
 
-	if (g_aOppStat == NULL)
-		g_aOppStat = vmalloc(sizeof(struct GED_DVFS_OPP_STAT) * oppsize);
-	else
+	if (g_aOppStat != NULL)
 		ged_dvfs_deinit_opp_cost();
 
+	if (oppsize <= 0)
+		return -EINVAL;
+
+	g_aOppStat = vzalloc(sizeof(struct GED_DVFS_OPP_STAT) * oppsize);
 	if (g_aOppStat != NULL) {
-		for (i = 0; i < oppsize; i++)
+		for (i = 0; i < oppsize; i++) {
 			g_aOppStat[i].uMem.aTrans = vmalloc(sizeof(uint32_t) * oppsize);
+			if (!g_aOppStat[i].uMem.aTrans) {
+				ged_dvfs_deinit_opp_cost();
+				GED_LOGE("init opp cost trans failed!");
+				return -ENOMEM;
+			}
+		}
 
 		ged_dvfs_reset_opp_cost(oppsize);
 	} else

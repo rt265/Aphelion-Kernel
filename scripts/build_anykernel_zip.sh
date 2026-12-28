@@ -250,9 +250,12 @@ import sys
 path = sys.argv[1]
 needle = '      if [ ! "$SLOT" -a "$IS_SLOT_DEVICE" == 1 ]; then\n'
 fallback = (
+    '      [ "$SLOT" ] || SLOT=$(/system/bin/getprop ro.boot.slot_suffix 2>/dev/null | grep -o \x27^_[ab]$\x27);\n'
+    '      [ "$SLOT" ] || SLOT=$(sed -n \x27s/.*androidboot\\.slot_suffix[[:space:]]*=[[:space:]]*"\\?\\(_[ab]\\)"\\?.*/\\1/p\x27 /proc/bootconfig 2>/dev/null | head -n1);\n'
     '      [ "$SLOT" ] || SLOT=$(readlink /dev/block/by-name/boot 2>/dev/null | grep -o \x27_[ab]$\x27);\n'
     '      [ "$SLOT" ] || SLOT=$(readlink /dev/block/bootdevice/by-name/boot 2>/dev/null | grep -o \x27_[ab]$\x27);\n'
-    '      [ "$SLOT" ] || SLOT=$(grep -o \x27androidboot\\.slot_suffix=_[ab]\x27 /proc/cmdline 2>/dev/null | sed \x27s/.*=//\x27);\n'
+    '      [ "$SLOT" ] || SLOT=$(grep -o \x27androidboot\\.slot_suffix=_[ab]\x27 /proc/cmdline 2>/dev/null | sed \x27s/.*=//\x27 | head -n1);\n'
+    '      [ "$SLOT" ] || { _sn=$(grep -o \x27androidboot\\.slot=[ab]\x27 /proc/cmdline 2>/dev/null | sed \x27s/.*=//\x27 | head -n1); [ "$_sn" ] && SLOT="_$_sn"; unset _sn; };\n'
 )
 data = open(path).read()
 if needle not in data:

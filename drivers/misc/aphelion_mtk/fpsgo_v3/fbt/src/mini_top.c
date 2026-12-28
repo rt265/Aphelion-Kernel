@@ -149,6 +149,11 @@ static void mini_top_stats(struct work_struct *work)
 
 	tasks = kcalloc(nr_cpus, sizeof(*tasks), GFP_KERNEL);
 	utils = kcalloc(nr_cpus, sizeof(*utils), GFP_KERNEL);
+	if (!tasks || !utils) {
+		kfree(tasks);
+		kfree(utils);
+		return;
+	}
 
 	getMaxTaskUtil(tasks, utils);
 

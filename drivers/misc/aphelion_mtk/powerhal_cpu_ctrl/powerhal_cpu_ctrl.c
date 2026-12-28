@@ -33,8 +33,17 @@ EXPORT_SYMBOL_GPL(unregister_get_fpsgo_is_boosting_fp);
 static DEFINE_MUTEX(g_adpf_lock);
 static adpfCallback g_adpf_cbs[MAX_ADPF_CB];
 static struct _SESSION *g_sessions;
+static struct _SESSION_WORK_DURATION g_wd_buf[ADPF_MAX_THREAD];
 static long g_last_target_ns[MAX_ADPF_SESS];
 static bool g_adpf_below_target[MAX_ADPF_SESS];
+
+static void clear_session_work_durations_locked(struct _SESSION *s)
+{
+	if (!s)
+		return;
+	s->work_duration_size = 0;
+	memset(s->workDuration, 0, sizeof(s->workDuration));
+}
 
 static DEFINE_MUTEX(g_boost_lock);
 static bool g_adpf_enable = true;
@@ -184,10 +193,12 @@ static int ph_adpf_create_session_hint(unsigned int sid, unsigned int tgid,
 	s->durationNanos = durationNanos;
 	g_last_target_ns[idx] = durationNanos;
 	g_adpf_below_target[idx] = false;
-	copy_n = clamp(threadIds_size, 0, ADPF_MAX_THREAD);
-	if (threadIds && copy_n > 0)
+	copy_n = (threadIds && threadIds_size > 0) ?
+		clamp(threadIds_size, 0, ADPF_MAX_THREAD) : 0;
+	if (copy_n > 0)
 		memcpy(s->threadIds, threadIds, copy_n * sizeof(int));
 	s->threadIds_size = copy_n;
+	clear_session_work_durations_locked(s);
 	ret = adpf_dispatch_locked(s);
 	mutex_unlock(&g_adpf_lock);
 	return ret;
@@ -214,6 +225,7 @@ static int ph_adpf_update_work_duration(unsigned int sid, long targetDurationNan
 		if (g_last_target_ns[idx] != targetDurationNanos) {
 			g_last_target_ns[idx] = targetDurationNanos;
 			g_adpf_below_target[idx] = false;
+			clear_session_work_durations_locked(s);
 			s->cmd = ADPF_UPDATE_TARGET_WORK_DURATION;
 			s->targetDurationNanos = targetDurationNanos;
 			ret = adpf_dispatch_locked(s);
@@ -228,21 +240,31 @@ static int ph_adpf_report_actual_work_duration(unsigned int sid,
 					       int work_duration_size)
 {
 	struct _SESSION *s;
-	int idx = -1, n, ret = 0;
+	int i, idx = -1, n, ret = 0;
 	long actual_ns = 0, target_ns = 0;
 
 	mutex_lock(&g_adpf_lock);
 	s = find_session_locked(sid, &idx);
 	if (s) {
+		if (!workDuration || work_duration_size <= 0) {
+			clear_session_work_durations_locked(s);
+			mutex_unlock(&g_adpf_lock);
+			return 0;
+		}
 		n = clamp(work_duration_size, 0, ADPF_MAX_THREAD);
+		memset(s->workDuration, 0, sizeof(s->workDuration));
+		for (i = 0; i < n; i++) {
+			g_wd_buf[i].timeStampNanos = workDuration[i].timeStampNanos;
+			g_wd_buf[i].durationNanos = workDuration[i].durationNanos;
+			s->workDuration[i] = &g_wd_buf[i];
+		}
 		s->cmd = ADPF_REPORT_ACTUAL_WORK_DURATION;
 		s->work_duration_size = n;
-		if (workDuration && n > 0) {
-			actual_ns = workDuration[n - 1].durationNanos;
-			s->durationNanos = actual_ns;
-		}
+		actual_ns = g_wd_buf[n - 1].durationNanos;
 		if (idx >= 0)
 			target_ns = g_last_target_ns[idx];
+		/* Preserve targetDurationNanos (union alias read by eas_adpf.c). */
+		s->targetDurationNanos = target_ns;
 		/*
 		 * Edge-triggered <80% headroom gating: forward the first
 		 * below-target report so scheduler drops clocks on heavy->light
@@ -258,6 +280,7 @@ static int ph_adpf_report_actual_work_duration(unsigned int sid,
 				g_adpf_below_target[idx] = true;
 			ret = adpf_dispatch_locked(s);
 		}
+		clear_session_work_durations_locked(s);
 	}
 	mutex_unlock(&g_adpf_lock);
 	return ret;
@@ -271,6 +294,7 @@ static int ph_adpf_simple_cmd(unsigned int sid, unsigned int cmd, int hint)
 	mutex_lock(&g_adpf_lock);
 	s = find_session_locked(sid, &idx);
 	if (s) {
+		clear_session_work_durations_locked(s);
 		s->cmd = cmd;
 		s->hint = hint;
 		ret = adpf_dispatch_locked(s);
@@ -297,10 +321,13 @@ static int ph_adpf_set_threads(unsigned int sid, int *threadIds, int threadIds_s
 	mutex_lock(&g_adpf_lock);
 	s = find_session_locked(sid, NULL);
 	if (s) {
-		copy_n = clamp(threadIds_size, 0, ADPF_MAX_THREAD);
-		if (threadIds && copy_n > 0)
+		copy_n = (threadIds && threadIds_size > 0) ?
+			clamp(threadIds_size, 0, ADPF_MAX_THREAD) : 0;
+		memset(s->threadIds, 0, sizeof(s->threadIds));
+		if (copy_n > 0)
 			memcpy(s->threadIds, threadIds, copy_n * sizeof(int));
 		s->threadIds_size = copy_n;
+		clear_session_work_durations_locked(s);
 		s->cmd = ADPF_SET_THREADS;
 		ret = adpf_dispatch_locked(s);
 	}

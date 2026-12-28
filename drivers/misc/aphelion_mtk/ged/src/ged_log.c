@@ -292,7 +292,8 @@ static int __ged_log_buf_write(struct GED_LOG_BUF *psGEDLogBuf,
 
 	cnt = (i32Count >= 256) ? 255 : i32Count;
 
-	ged_copy_from_user(buf, pszBuffer, cnt);
+	if (ged_copy_from_user(buf, pszBuffer, cnt))
+		return -EFAULT;
 
 	buf[cnt] = 0;
 

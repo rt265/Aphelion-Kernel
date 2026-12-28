@@ -432,9 +432,9 @@ int cm_mgr_to_sspm_command(u32 cmd, int val)
 			CM_DBG_PRINT("%s(%d): cmd(%d) error, return %d\n", __func__,
 				__LINE__, cmd, ret);
 		} else if (!cm_ipi_ackdata) {
-			ret = cm_ipi_ackdata;
+			ret = -EIO;
 			CM_DBG_PRINT("%s(%d): cmd(%d) ack fail %d\n", __func__,
-				__LINE__, cmd, ret);
+				__LINE__, cmd, cm_ipi_ackdata);
 		}
 		break;
 	default:
@@ -496,6 +496,9 @@ EXPORT_SYMBOL_GPL(cm_mgr_set_dram_opp_floor);
 static void cm_mgr_cpu_map_update_table(void)
 {
 	int i;
+
+	if (!cm_mgr_cpu_opp_to_dram)
+		return;
 
 	for (i = 0; i < cm_mgr_cpu_opp_size; i++) {
 		if (i < cm_mgr_cpu_map_skip_cpu_opp)
@@ -683,35 +686,47 @@ static ssize_t dbg_cm_mgr_store(struct kobject *kobj,
 		cm_mgr_emi_demand_check = val_1;
 		cm_mgr_to_sspm_command(IPI_CM_MGR_EMI_DEMAND_CHECK, val_1);
 	} else if (!strcmp(cmd, "cpu_power_ratio_up")) {
-		if (ret == 3 && val_1 < cm_mgr_num_array)
+		if (ret == 3 && cm_mgr_num_array > 0 && val_1 < (u32)cm_mgr_num_array &&
+		    cpu_power_ratio_up) {
 			cpu_power_ratio_up[val_1] = val_2;
-		cm_mgr_to_sspm_command(IPI_CM_MGR_CPU_POWER_RATIO_UP,
-				       val_1 << 16 | val_2);
+			cm_mgr_to_sspm_command(IPI_CM_MGR_CPU_POWER_RATIO_UP,
+					       val_1 << 16 | val_2);
+		}
 	} else if (!strcmp(cmd, "cpu_power_ratio_down")) {
-		if (ret == 3 && val_1 < cm_mgr_num_array)
+		if (ret == 3 && cm_mgr_num_array > 0 && val_1 < (u32)cm_mgr_num_array &&
+		    cpu_power_ratio_down) {
 			cpu_power_ratio_down[val_1] = val_2;
-		cm_mgr_to_sspm_command(IPI_CM_MGR_CPU_POWER_RATIO_DOWN,
-				       val_1 << 16 | val_2);
+			cm_mgr_to_sspm_command(IPI_CM_MGR_CPU_POWER_RATIO_DOWN,
+					       val_1 << 16 | val_2);
+		}
 	} else if (!strcmp(cmd, "vcore_power_ratio_up")) {
-		if (ret == 3 && val_1 < cm_mgr_num_array)
+		if (ret == 3 && cm_mgr_num_array > 0 && val_1 < (u32)cm_mgr_num_array &&
+		    vcore_power_ratio_up) {
 			vcore_power_ratio_up[val_1] = val_2;
-		cm_mgr_to_sspm_command(IPI_CM_MGR_VCORE_POWER_RATIO_UP,
-				       val_1 << 16 | val_2);
+			cm_mgr_to_sspm_command(IPI_CM_MGR_VCORE_POWER_RATIO_UP,
+					       val_1 << 16 | val_2);
+		}
 	} else if (!strcmp(cmd, "vcore_power_ratio_down")) {
-		if (ret == 3 && val_1 < cm_mgr_num_array)
+		if (ret == 3 && cm_mgr_num_array > 0 && val_1 < (u32)cm_mgr_num_array &&
+		    vcore_power_ratio_down) {
 			vcore_power_ratio_down[val_1] = val_2;
-		cm_mgr_to_sspm_command(IPI_CM_MGR_VCORE_POWER_RATIO_DOWN,
-				       val_1 << 16 | val_2);
+			cm_mgr_to_sspm_command(IPI_CM_MGR_VCORE_POWER_RATIO_DOWN,
+					       val_1 << 16 | val_2);
+		}
 	} else if (!strcmp(cmd, "debounce_times_up_adb")) {
-		if (ret == 3 && val_1 < cm_mgr_num_array)
+		if (ret == 3 && cm_mgr_num_array > 0 && val_1 < (u32)cm_mgr_num_array &&
+		    debounce_times_up_adb) {
 			debounce_times_up_adb[val_1] = val_2;
-		cm_mgr_to_sspm_command(IPI_CM_MGR_DEBOUNCE_UP,
-				       val_1 << 16 | val_2);
+			cm_mgr_to_sspm_command(IPI_CM_MGR_DEBOUNCE_UP,
+					       val_1 << 16 | val_2);
+		}
 	} else if (!strcmp(cmd, "debounce_times_down_adb")) {
-		if (ret == 3 && val_1 < cm_mgr_num_array)
+		if (ret == 3 && cm_mgr_num_array > 0 && val_1 < (u32)cm_mgr_num_array &&
+		    debounce_times_down_adb) {
 			debounce_times_down_adb[val_1] = val_2;
-		cm_mgr_to_sspm_command(IPI_CM_MGR_DEBOUNCE_DOWN,
-				       val_1 << 16 | val_2);
+			cm_mgr_to_sspm_command(IPI_CM_MGR_DEBOUNCE_DOWN,
+					       val_1 << 16 | val_2);
+		}
 	} else if (!strcmp(cmd, "debounce_times_reset_adb")) {
 		debounce_times_reset_adb = val_1;
 		cm_mgr_to_sspm_command(IPI_CM_MGR_DEBOUNCE_TIMES_RESET_ADB,
@@ -1173,6 +1188,7 @@ int cm_mgr_common_init(void)
 	ret = sysfs_create_group(cm_mgr_kobj, &attr_group);
 	if (ret) {
 		kobject_put(cm_mgr_kobj);
+		cm_mgr_kobj = NULL;
 		CM_DBG_PRINT("%s(%d): fail to create sysfs group. ret %d\n",
 			__func__, __LINE__, ret);
 		goto ERROR;
@@ -1206,6 +1222,8 @@ int cm_mgr_common_init(void)
 			CM_DBG_PRINT("%s(%d): %s not found.\n", __func__, __LINE__,
 				cm_mgr_tracepoints[i].name);
 			tracepoint_cleanup();
+			kobject_put(cm_mgr_kobj);
+			cm_mgr_kobj = NULL;
 			return -1;
 		}
 	}
@@ -1225,6 +1243,9 @@ fail_reg_cpu_frequency_entry:
 		if (ret) {
 			CM_DBG_PRINT("%s(%d): fail to register fb client. ret %d\n",
 				__func__, __LINE__, ret);
+			tracepoint_cleanup();
+			kobject_put(cm_mgr_kobj);
+			cm_mgr_kobj = NULL;
 			return ret;
 		}
 
@@ -1282,7 +1303,10 @@ void cm_mgr_common_exit(void)
 	cm_mgr_cpu_opp_to_dram = NULL;
 	cm_mgr_buf = NULL;
 
-	kobject_put(cm_mgr_kobj);
+	if (cm_mgr_kobj) {
+		kobject_put(cm_mgr_kobj);
+		cm_mgr_kobj = NULL;
+	}
 
 	if (cm_mgr_arch == CM_MGR_ARCH_V1) {
 		ret = mtk_disp_notifier_unregister(&cm_mgr_fb_notifier);

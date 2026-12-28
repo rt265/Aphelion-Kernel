@@ -731,36 +731,43 @@ void get_task_group_cpumask_by_name(char *group_name, struct cpumask *__tg_mask)
 	cpumask_copy(__tg_mask, tg_mask);
 }
 
-struct task_group *search_tg_by_cpuctl_id(unsigned int cpuctl_id)
+static struct task_group *search_tg_by_cpuctl_id_rcu(unsigned int cpuctl_id)
 {
 	struct cgroup_subsys_state *css = &root_task_group.css;
 	struct cgroup_subsys_state *top_css = css;
-	int ret = 0;
 
-	rcu_read_lock();
 	css_for_each_child(css, top_css)
-		if (css->id == cpuctl_id) {
-			ret = 1;
-			break;
-		}
-	rcu_read_unlock();
-
-	if (ret)
-		return css_tg(css);
+		if (css->id == cpuctl_id)
+			return css_tg(css);
 
 	return &root_task_group;
+}
+
+struct task_group *search_tg_by_cpuctl_id(unsigned int cpuctl_id)
+{
+	struct task_group *tg;
+
+	rcu_read_lock();
+	tg = search_tg_by_cpuctl_id_rcu(cpuctl_id);
+	rcu_read_unlock();
+
+	return tg;
 }
 
 /* start of soft affinity interface */
 int set_group_prefer_cpus(unsigned int cpuctl_id, unsigned int cpumask_val)
 {
-	struct task_group *tg = search_tg_by_cpuctl_id(cpuctl_id);
+	struct task_group *tg;
+	int ret = 0;
 
-	if (tg == &root_task_group)
-		return 0;
-
-	__set_group_prefer_cpus(tg, cpumask_val);
-	return 1;
+	rcu_read_lock();
+	tg = search_tg_by_cpuctl_id_rcu(cpuctl_id);
+	if (tg != &root_task_group) {
+		__set_group_prefer_cpus(tg, cpumask_val);
+		ret = 1;
+	}
+	rcu_read_unlock();
+	return ret;
 }
 EXPORT_SYMBOL_GPL(set_group_prefer_cpus);
 
@@ -784,11 +791,14 @@ EXPORT_SYMBOL_GPL(set_background_cpumask);
 
 void get_group_prefer_cpus(unsigned int cpuctl_id, struct cpumask *__tg_mask)
 {
-	struct task_group *tg = search_tg_by_cpuctl_id(cpuctl_id);
+	struct task_group *tg;
 	struct cpumask *tg_mask;
 
+	rcu_read_lock();
+	tg = search_tg_by_cpuctl_id_rcu(cpuctl_id);
 	tg_mask = &(((struct mtk_tg *) tg->android_vendor_data1)->sa_tg.soft_cpumask);
 	cpumask_copy(__tg_mask, tg_mask);
+	rcu_read_unlock();
 }
 EXPORT_SYMBOL_GPL(get_group_prefer_cpus);
 
