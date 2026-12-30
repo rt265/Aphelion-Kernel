@@ -1,10 +1,11 @@
 #!/data/adb/ksu/bin/busybox sh
-# Wait for vendor/userspace to finish configuring zram0 as swap, then apply
-# the compressor chosen in config.conf (default lz4kd).
+# Wait for vendor/userspace to finish configuring zram0 as swap, remember
+# the vendor disksize, then apply the compressor/size from config.conf.
 
 MODDIR=${0%/*}
 SYS=/sys/block/zram0
-LOG="$MODDIR/zram_lz4kd.log"
+LOG="$MODDIR/zram-manager.log"
+VENDOR_SIZE_FILE="$MODDIR/vendor_size"
 
 log() {
     echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null
@@ -34,12 +35,26 @@ if [ "$i" -ge 120 ]; then
     exit 0
 fi
 
+# Fresh vendor size for this boot (used when SIZE_MB=0 follows system).
+case "$disksize" in
+    ''|*[!0-9]*) ;;
+    *)
+        printf '%s\n' "$disksize" > "$VENDOR_SIZE_FILE" 2>/dev/null
+        chmod 644 "$VENDOR_SIZE_FILE" 2>/dev/null
+        ;;
+esac
+
 target=lz4kd
+size_mb=0
 if [ -f "$MODDIR/config.conf" ]; then
     . "$MODDIR/config.conf"
     [ -n "${PRIMARY:-}" ] && target="$PRIMARY"
+    case "${SIZE_MB:-0}" in
+        ''|*[!0-9]*) size_mb=0 ;;
+        *) size_mb="$SIZE_MB" ;;
+    esac
 fi
 
-log "service.sh: 应用配置算法 '$target'"
-"$MODDIR/apply.sh" "$target" >/dev/null 2>&1
+log "service.sh: 应用配置 算法='$target' 容量=${size_mb}MB（0=跟随系统）"
+"$MODDIR/apply.sh" "$target" "$size_mb" >/dev/null 2>&1
 exit 0

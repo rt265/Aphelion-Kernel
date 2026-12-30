@@ -50,6 +50,41 @@
             </div>
         </section>
 
+        <section class="size-card">
+            <div class="size-head">
+                <h2>ZRAM 容量</h2>
+                <span class="size-current" id="currentSizeLabel">当前 —</span>
+            </div>
+            <p class="section-note">「跟随系统」沿用厂商 init 设置的默认容量；自定义容量会在重建 zram0 时生效。</p>
+            <div class="segmented" role="radiogroup" aria-label="容量模式">
+                <label class="segment" id="sizeModeAuto">
+                    <input class="alg-radio" type="radio" name="size-mode" value="auto">
+                    <span>跟随系统</span>
+                    <small id="vendorSizeHint">厂商默认</small>
+                </label>
+                <label class="segment" id="sizeModeCustom">
+                    <input class="alg-radio" type="radio" name="size-mode" value="custom">
+                    <span>自定义</span>
+                    <small>按 MB / GB 调整</small>
+                </label>
+            </div>
+            <div class="custom-size-panel" id="customSizePanel">
+                <div class="size-value-row">
+                    <span class="size-value" id="sizeValueLabel">—</span>
+                    <span class="size-sub" id="sizeSubLabel">— MB</span>
+                </div>
+                <input type="range" id="sizeSlider" class="size-slider" min="512" max="16384" step="256" value="8192" aria-label="ZRAM 容量（MB）">
+                <div class="preset-row" id="presetRow">
+                    <button type="button" class="preset-chip" data-mb="2048">2 GB</button>
+                    <button type="button" class="preset-chip" data-mb="4096">4 GB</button>
+                    <button type="button" class="preset-chip" data-mb="6144">6 GB</button>
+                    <button type="button" class="preset-chip" data-mb="8192">8 GB</button>
+                    <button type="button" class="preset-chip" data-mb="12288">12 GB</button>
+                    <button type="button" class="preset-chip" data-mb="16384">16 GB</button>
+                </div>
+            </div>
+        </section>
+
         <section class="section">
             <div class="section-head">
                 <h2>选择压缩算法</h2>
@@ -67,6 +102,10 @@
                 </svg>
             </summary>
             <div class="info-body">
+                <div class="info-row">
+                    <span>厂商默认容量</span>
+                    <code id="infoVendorSize">—</code>
+                </div>
                 <div class="info-row">
                     <span>可用算法</span>
                     <code id="infoAvailable">—</code>

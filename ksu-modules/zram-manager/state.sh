@@ -4,15 +4,28 @@
 MODDIR=${0%/*}
 SYS=/sys/block/zram0
 CONF="$MODDIR/config.conf"
+VENDOR_SIZE_FILE="$MODDIR/vendor_size"
 
 configured=lz4kd
+size_mb=0
 if [ -f "$CONF" ]; then
     . "$CONF" 2>/dev/null
     [ -n "${PRIMARY:-}" ] && configured="$PRIMARY"
+    case "${SIZE_MB:-0}" in
+        ''|*[!0-9]*) size_mb=0 ;;
+        *) size_mb="$SIZE_MB" ;;
+    esac
 fi
 
 echo "MODDIR=$MODDIR"
 echo "CONFIGURED=$configured"
+echo "CONFIGURED_SIZE_MB=$size_mb"
+
+vendor_size=$(cat "$VENDOR_SIZE_FILE" 2>/dev/null)
+case "$vendor_size" in
+    ''|*[!0-9]*) vendor_size="" ;;
+esac
+echo "VENDOR_SIZE_BYTES=$vendor_size"
 
 if [ ! -e "$SYS/comp_algorithm" ]; then
     echo "ZRAM_EXISTS=0"
