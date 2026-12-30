@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>ZRAM 压缩算法</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="internal/colors.css">
+</head>
+<body>
+<div class="app">
+    <header class="top-app-bar">
+        <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24">
+                <path fill="currentColor" d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/>
+            </svg>
+        </div>
+        <div class="titles">
+            <h1>ZRAM 压缩算法</h1>
+            <p>Aphelion Kernel · 实时切换</p>
+        </div>
+        <button id="refreshBtn" class="icon-button" type="button" aria-label="刷新状态" title="刷新状态">
+            <svg viewBox="0 0 24 24" width="22" height="22">
+                <path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+            </svg>
+        </button>
+    </header>
+
+    <main>
+        <section class="hero-card" id="heroCard">
+            <div class="hero-head">
+                <span class="hero-label">当前主压缩算法</span>
+                <span id="statusChip" class="chip">读取中…</span>
+            </div>
+            <div class="hero-value" id="currentAlg">—</div>
+            <p class="hero-desc" id="currentDesc">正在读取 zram0 状态…</p>
+            <div class="hero-stats">
+                <div class="stat">
+                    <span class="stat-label">ZRAM 容量</span>
+                    <span class="stat-value" id="diskSize">—</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Swap 已用</span>
+                    <span class="stat-value" id="swapUsed">—</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">已配置</span>
+                    <span class="stat-value" id="configuredAlg">—</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="section-head">
+                <h2>选择压缩算法</h2>
+            </div>
+            <p class="section-note">所选算法会保存并在开机时自动应用；点击“应用”可立即切换，过程中会短暂关闭 swap 并重建 zram0。</p>
+            <div id="algList" class="alg-list" role="radiogroup" aria-label="压缩算法"></div>
+            <div id="stateError" class="error-banner" hidden></div>
+        </section>
+
+        <details class="info-card">
+            <summary>
+                <span>高级信息</span>
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path fill="currentColor" d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
+                </svg>
+            </summary>
+            <div class="info-body">
+                <div class="info-row">
+                    <span>可用算法</span>
+                    <code id="infoAvailable">—</code>
+                </div>
+                <div class="info-row">
+                    <span>多级重压缩（recomp_algorithm）</span>
+                    <code id="infoRecomp">—</code>
+                </div>
+                <div class="info-row">
+                    <span>立即重压缩级别（zram_recomp_immediate）</span>
+                    <code id="infoRecompImmediate">—</code>
+                </div>
+                <div class="info-row">
+                    <span>Swap 优先级</span>
+                    <code id="infoPrio">—</code>
+                </div>
+            </div>
+        </details>
+
+        <section class="log-card" id="logCard" hidden>
+            <div class="log-head">
+                <h2>操作结果</h2>
+                <button id="closeLogBtn" class="btn-text" type="button">关闭</button>
+            </div>
+            <pre id="logOutput" class="log-output"></pre>
+        </section>
+    </main>
+
+    <footer class="bottom-bar">
+        <button id="applyBtn" class="btn-filled" type="button" disabled>请选择算法</button>
+    </footer>
+</div>
+
+<div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+
+<div id="dialogScrim" class="dialog-scrim" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogBody">
+        <h2 id="dialogTitle" class="dialog-title">立即切换？</h2>
+        <p id="dialogBody" class="dialog-body"></p>
+        <div class="dialog-actions">
+            <button id="dialogCancel" class="btn-text" type="button">取消</button>
+            <button id="dialogConfirm" class="btn-filled" type="button">立即切换</button>
+        </div>
+    </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
