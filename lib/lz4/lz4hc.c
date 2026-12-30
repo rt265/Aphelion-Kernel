@@ -1754,7 +1754,9 @@ LZ4_streamHC_t* LZ4_initStreamHC (void* buffer, size_t size)
     { LZ4HC_CCtx_internal* const hcstate = &(LZ4_streamHCPtr->internal_donotuse);
       /* chainTable entries are written by LZ4HC_Insert() before any hashTable entry can reference them */
       MEM_INIT(hcstate->hashTable, 0, sizeof(hcstate->hashTable));
-      MEM_INIT(&hcstate->end, 0, sizeof(*hcstate) - offsetof(LZ4HC_CCtx_internal, end));
+      /* Cast the field pointer so fortified memset() checks see the tail of the struct. */
+      MEM_INIT((char*)hcstate + offsetof(LZ4HC_CCtx_internal, end), 0,
+               sizeof(*hcstate) - offsetof(LZ4HC_CCtx_internal, end));
       hcstate->hasWorkspace = (size >= LZ4_STREAMHC_EXTSIZE); }
     LZ4_setCompressionLevel(LZ4_streamHCPtr, LZ4HC_CLEVEL_DEFAULT);
     return LZ4_streamHCPtr;
