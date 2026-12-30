@@ -32,3 +32,10 @@ cifs-$(CONFIG_CIFS_SMB_DIRECT) += smbdirect.o
 cifs-$(CONFIG_CIFS_ROOT) += cifsroot.o
 
 cifs-$(CONFIG_CIFS_ALLOW_INSECURE_LEGACY) += smb1ops.o cifssmb.o
+
+ifeq ($(CONFIG_CIFS),y)
+ifneq ($(CONFIG_SMB_SERVER),y)
+ccflags-y += -DCIFS_PRIVATE_CRYPTO
+cifs-y += cifs_arc4_priv.o cifs_md4_priv.o
+endif
+endif

@@ -17,6 +17,11 @@ struct arc4_ctx {
 	u32 x, y;
 };
 
+#ifdef CIFS_PRIVATE_CRYPTO
+#define cifs_arc4_setkey __cifs_priv_arc4_setkey
+#define cifs_arc4_crypt __cifs_priv_arc4_crypt
+#endif
+
 int cifs_arc4_setkey(struct arc4_ctx *ctx, const u8 *in_key, unsigned int key_len);
 void cifs_arc4_crypt(struct arc4_ctx *ctx, u8 *out, const u8 *in, unsigned int len);
 

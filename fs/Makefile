@@ -96,7 +96,11 @@ obj-$(CONFIG_LOCKD)		+= lockd/
 obj-$(CONFIG_NLS)		+= nls/
 obj-y				+= unicode/
 obj-$(CONFIG_SYSV_FS)		+= sysv/
-obj-$(CONFIG_SMBFS)		+= smb/
+ifneq ($(filter y,$(CONFIG_SMBFS) $(CONFIG_CIFS) $(CONFIG_SMB_SERVER)),)
+obj-y				+= smb/
+else ifneq ($(filter m,$(CONFIG_SMBFS) $(CONFIG_CIFS) $(CONFIG_SMB_SERVER)),)
+obj-m				+= smb/
+endif
 obj-$(CONFIG_HPFS_FS)		+= hpfs/
 obj-$(CONFIG_NTFS3_FS)		+= ntfs3/
 obj-$(CONFIG_UFS_FS)		+= ufs/

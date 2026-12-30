@@ -20,6 +20,12 @@ struct md4_ctx {
 };
 
 
+#ifdef CIFS_PRIVATE_CRYPTO
+#define cifs_md4_init __cifs_priv_md4_init
+#define cifs_md4_update __cifs_priv_md4_update
+#define cifs_md4_final __cifs_priv_md4_final
+#endif
+
 int cifs_md4_init(struct md4_ctx *mctx);
 int cifs_md4_update(struct md4_ctx *mctx, const u8 *data, unsigned int len);
 int cifs_md4_final(struct md4_ctx *mctx, u8 *out);

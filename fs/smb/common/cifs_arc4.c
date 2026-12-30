@@ -10,7 +10,9 @@
 #include <linux/module.h>
 #include "arc4.h"
 
+#ifndef CIFS_PRIVATE_CRYPTO
 MODULE_LICENSE("GPL");
+#endif
 
 int cifs_arc4_setkey(struct arc4_ctx *ctx, const u8 *in_key, unsigned int key_len)
 {
@@ -34,7 +36,9 @@ int cifs_arc4_setkey(struct arc4_ctx *ctx, const u8 *in_key, unsigned int key_le
 
 	return 0;
 }
+#ifndef CIFS_PRIVATE_CRYPTO
 EXPORT_SYMBOL_GPL(cifs_arc4_setkey);
+#endif
 
 void cifs_arc4_crypt(struct arc4_ctx *ctx, u8 *out, const u8 *in, unsigned int len)
 {
@@ -71,4 +75,6 @@ void cifs_arc4_crypt(struct arc4_ctx *ctx, u8 *out, const u8 *in, unsigned int l
 	ctx->x = x;
 	ctx->y = y;
 }
+#ifndef CIFS_PRIVATE_CRYPTO
 EXPORT_SYMBOL_GPL(cifs_arc4_crypt);
+#endif

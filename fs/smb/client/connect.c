@@ -3107,7 +3107,8 @@ generic_ip_connect(struct TCP_Server_Info *server)
 	 * the default. sock_setsockopt not used because it expects
 	 * user space buffer
 	 */
-	socket->sk->sk_rcvtimeo = 7 * HZ;
+	/* Keep recv timeout under Android pm_freeze_timeout (2000 ms) so cifsd freezes cleanly */
+	socket->sk->sk_rcvtimeo = HZ;
 	socket->sk->sk_sndtimeo = 5 * HZ;
 
 	/* make the bufsizes depend on wsize/rsize and max requests */

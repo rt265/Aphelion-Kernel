@@ -24,7 +24,9 @@
 #include <asm/byteorder.h>
 #include "md4.h"
 
+#ifndef CIFS_PRIVATE_CRYPTO
 MODULE_LICENSE("GPL");
+#endif
 
 static inline u32 lshift(u32 x, unsigned int s)
 {
@@ -134,7 +136,9 @@ int cifs_md4_init(struct md4_ctx *mctx)
 
 	return 0;
 }
+#ifndef CIFS_PRIVATE_CRYPTO
 EXPORT_SYMBOL_GPL(cifs_md4_init);
+#endif
 
 int cifs_md4_update(struct md4_ctx *mctx, const u8 *data, unsigned int len)
 {
@@ -166,7 +170,9 @@ int cifs_md4_update(struct md4_ctx *mctx, const u8 *data, unsigned int len)
 
 	return 0;
 }
+#ifndef CIFS_PRIVATE_CRYPTO
 EXPORT_SYMBOL_GPL(cifs_md4_update);
+#endif
 
 int cifs_md4_final(struct md4_ctx *mctx, u8 *out)
 {
@@ -194,4 +200,6 @@ int cifs_md4_final(struct md4_ctx *mctx, u8 *out)
 
 	return 0;
 }
+#ifndef CIFS_PRIVATE_CRYPTO
 EXPORT_SYMBOL_GPL(cifs_md4_final);
+#endif

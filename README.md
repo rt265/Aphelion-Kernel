@@ -1,3 +1,5 @@
+<img src="Documentation/assets/banner.svg" alt="Aphelion Kernel — Lenovo Idea Tab Pro 12.7 (TB373FU / TB375FC)" width="100%"/>
+
 <div align="center">
 
 # Aphelion Kernel
@@ -244,3 +246,7 @@ For detailed compilation instructions, see [Documentation/build.md](Documentatio
 - [Build Guide & Toolchain](Documentation/build.md)
 - [Flashing & Recovery](Documentation/flashing.md)
 - [Release Notes & Keys](Documentation/releases/)
+
+---
+
+☕ Maintaining these builds takes time and late nights — if Aphelion helped you out, you can [buy Xeno2OP a coffee](https://buymeacoffee.com/Xeno2OP). Totally optional, always appreciated.
