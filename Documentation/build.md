@@ -201,7 +201,7 @@ Pinned read-only baselines in `android/`:
 
 - `android/kmi_baseline_v1.9.0.symvers` — `vmlinux.symvers` baseline
   for `6.1.196-aphelion-v1.9.0+` (16,386 symbols; SHA-256
-  `7f5b7ad1f4b9b1164d2052f7617ddc055743249d8ae729bf274ac4149de130ed`).
+  `e9645e896afa7c95e2f12a2aabb56ba1dcd3f1835e1eeb034e2fc45f55b5d4fb`).
 - `android/kmi_baseline_v1.9.0.vermagic` — vermagic line
   (`6.1.196-aphelion-v1.9.0+ SMP preempt mod_unload modversions aarch64`;
   SHA-256 `dca3cc575f2732cfbbe4dbf568a06a99341f6a40eb74b14a00016261592c5640`).
