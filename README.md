@@ -55,7 +55,7 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 - **64 KB ContPTE:** `CONFIG_ARM64_CONTPTE=y` with the `CVE-2026-99875` and `CVE-2026-43486` fixes.
 - **Async memory offloads:** `kcompressd` swap writeback offload (`/proc/sys/vm/kcompressd`, default `24`, range `0..256`), `kshrink_slabd` global slab reclaim off the highest-indexed Prime core, `le9uo` working-set protection (`anon_min_ratio=15`, `clean_low_ratio=10`, `clean_min_ratio=3`), and KSM `smart_scan` exponential backoff (`/sys/kernel/mm/ksm/smart_scan`, default `1`).
 - **Multi-compression ZRAM:** Default compressor is **LZ4KD** (`CONFIG_ZRAM_DEF_COMP="lz4kd"`), with **LZ4KDR 1.5**, LZ4, LZ4HC, LZO, and **ZSTD 1.5.7** available; **ZRAM-IR 1.4** immediate recompression is tunable via `/proc/sys/vm/zram_recomp_immediate` (default `1`, range `0..3`).
-- **Accelerated LZ4:** LZ4 `1.11.1` with ARM64 NEON `lz4armv8.S` decode, guarded by `may_use_simd()`.
+- **Accelerated LZ4:** LZ4 `1.12.0` with ARM64 NEON `lz4armv8.S` decode, guarded by `may_use_simd()`.
 - **Transparent Huge Pages:** `CONFIG_CMDLINE` sets `transparent_hugepage=madvise`; if a GKI bootloader appends `transparent_hugepage=never`, the parser keeps `madvise` active while still allowing sysfs overrides.
 - **VM watermarks:** `watermark_boost_factor=0`, `watermark_scale_factor=40`, `compaction_proactiveness=0`.
 

@@ -79,7 +79,7 @@ A catalog of the kernel, security, scheduler, memory, storage, networking, and M
 - **Default compressor:** **LZ4KD** (`CONFIG_ZRAM_DEF_COMP="lz4kd"`), with **LZ4KDR 1.5** (`CONFIG_CRYPTO_LZ4KDR=y`, 2 KB `kmalloc` hash table) selectable as an alternative.
 - **Also available:** LZ4, LZ4HC, LZO, and **ZSTD 1.5.7** (`lib/zstd` upgraded from `1.4.10`, Linux `v6.15` source with `-O3`).
 - **ZRAM-IR 1.4:** immediate multi-compressor recompression, default `1`, range `0..3` at `/proc/sys/vm/zram_recomp_immediate`.
-- **ARM64 NEON LZ4:** LZ4 `1.11.1` with `lz4armv8.S`/`lz4accel.o` decompression, guarded by `may_use_simd()`.
+- **ARM64 NEON LZ4:** LZ4 `1.12.0` with `lz4armv8.S`/`lz4accel.o` decompression, guarded by `may_use_simd()`.
 
 ### THP & VM Watermarks
 - **Transparent Huge Pages:** built-in command line requests `transparent_hugepage=madvise`; `setup_transparent_hugepage()` keeps `madvise` active even if a GKI bootloader appends `transparent_hugepage=never`, while sysfs writes remain possible.
