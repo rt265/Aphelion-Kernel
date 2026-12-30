@@ -41,13 +41,13 @@ write /sys/block/zram0/comp_algorithm lz4
 
 ## 安装
 
-KernelSU / BakaSU 管理器 → 模块 → 安装 `zram-manager-v2.2.zip` → 重启。
+KernelSU / BakaSU 管理器 → 模块 → 安装 `zram-manager-v2.3.zip` → 重启。
 
 或 adb：
 
 ```bash
-adb push zram-manager-v2.2.zip /data/local/tmp/
-adb shell su -c "ksud module install /data/local/tmp/zram-manager-v2.2.zip"
+adb push zram-manager-v2.3.zip /data/local/tmp/
+adb shell su -c "ksud module install /data/local/tmp/zram-manager-v2.3.zip"
 adb reboot
 ```
 

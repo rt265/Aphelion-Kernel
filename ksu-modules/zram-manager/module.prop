@@ -1,6 +1,6 @@
 id=zram-manager
 name=ZRAM 压缩算法
-version=v2.2
-versionCode=4
+version=v2.3
+versionCode=5
 author=Aphelion
 description=自由选择 ZRAM 主压缩算法（lzo/lzo-rle/lz4/lz4hc/lz4kd/lz4kdr/zstd）与容量，绕过厂商 init 强制配置，并提供 Material 3 WebUI 实时查看与切换。

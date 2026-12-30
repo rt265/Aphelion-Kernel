@@ -11,6 +11,21 @@ log() {
     echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null
 }
 
+find_busybox() {
+    bb=$(command -v busybox 2>/dev/null)
+    if [ -n "$bb" ] && [ -x "$bb" ]; then
+        echo "$bb"
+        return
+    fi
+    for p in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /system/bin/busybox; do
+        if [ -x "$p" ]; then
+            echo "$p"
+            return
+        fi
+    done
+    echo ""
+}
+
 : > "$LOG" 2>/dev/null
 log "service.sh: 启动"
 
@@ -56,5 +71,17 @@ if [ -f "$MODDIR/config.conf" ]; then
 fi
 
 log "service.sh: 应用配置 算法='$target' 容量=${size_mb}MB（0=跟随系统）"
-"$MODDIR/apply.sh" "$target" "$size_mb" >/dev/null 2>&1
+
+# Invoke apply.sh explicitly through busybox sh: module installs do not
+# guarantee the executable bit or a working shebang path, and a direct
+# exec failure would otherwise be silent.
+BB=$(find_busybox)
+if [ -n "$BB" ]; then
+    ASH_STANDALONE=1 "$BB" sh "$MODDIR/apply.sh" "$target" "$size_mb" >/dev/null 2>>"$LOG"
+    rc=$?
+else
+    ASH_STANDALONE=1 sh "$MODDIR/apply.sh" "$target" "$size_mb" >/dev/null 2>>"$LOG"
+    rc=$?
+fi
+log "service.sh: apply.sh 退出码=$rc"
 exit 0
