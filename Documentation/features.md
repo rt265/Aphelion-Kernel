@@ -27,7 +27,7 @@ A catalog of the kernel, security, scheduler, memory, storage, networking, and M
 - Provides kernel-side path/mount/kstat hiding, uname/cmdline spoofing, open redirects, symbol hiding, and priority/UID filtering hooks.
 
 ### NoMount, Baseband Guard & Re:Kernel
-- **NoMount v2.4.0 (`CONFIG_NOMOUNT=y`):** self-contained VFS path redirection subsystem in `fs/nomount/`.
+- **NoMount v2.4.1 (`CONFIG_NOMOUNT=y`):** self-contained VFS path redirection subsystem in `fs/nomount/`.
 - **Baseband Guard (`CONFIG_BBG=y`):** LSM module compiled into `vmlinux` and enabled in `CONFIG_LSM` (`...,baseband_guard,bpf`), protecting modem/NVRAM/radio partitions from unauthorized userspace writes.
 - **Re:Kernel 11.7 (`CONFIG_REKERNEL=y`):** Generic Netlink v1 protocol (`rekernel` family, `events` multicast group); passive until a compatible userspace client attaches. Legacy netlink and network-monitor modes are disabled.
 

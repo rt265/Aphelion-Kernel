@@ -12,7 +12,7 @@ All notable changes, architectural improvements, and release notes for the **Aph
 ### Root, Hiding & Security
 - **BakaSU / ReSukiSU** in-tree (`KernelSU` submodule from `rt265/BakaSU`, merging upstream `Xeno761/BakaSU` `aphelion-main`) with `CONFIG_KSU_MULTI_MANAGER_SUPPORT=y` and built-in certificate recognition for BakaSU, Official KernelSU, KernelSU Next (primary + alt), FinaSU (+ dynamic manager), SukiSU, MilkSU, and Wild KSU; dynamic UAPI 3–7 negotiation.
 - **SUSFS v2.4.0** (`CONFIG_KSU_SUSFS=y`): `SUS_PATH`, `SUS_MOUNT`, `SUS_KSTAT`, `SPOOF_UNAME`, `ENABLE_LOG`, `HIDE_KSU_SUSFS_SYMBOLS`, `SPOOF_CMDLINE_OR_BOOTCONFIG`, `OPEN_REDIRECT`, `SUS_MAP`, `PRIORITY_UID_FILTER`.
-- **NoMount v2.4.0** (`CONFIG_NOMOUNT=y`), vendored **Baseband-guard** (`CONFIG_BBG=y`), and **Re:Kernel 11.7** (`CONFIG_REKERNEL=y`, GenL v1, passive until a compatible client attaches).
+- **NoMount v2.4.1** (`CONFIG_NOMOUNT=y`), vendored **Baseband-guard** (`CONFIG_BBG=y`), and **Re:Kernel 11.7** (`CONFIG_REKERNEL=y`, GenL v1, passive until a compatible client attaches).
 - **Hardening:** `CONFIG_RANDOM_KMALLOC_CACHES=y` (16-way slab cache randomization); `CONFIG_KASAN=y` + `CONFIG_KASAN_HW_TAGS=y` retained for GKI struct ABI parity with `kasan=off` on the cmdline.
 
 ### Native MT6897 Stack & GPU (`Mali-G615 r44p1`)

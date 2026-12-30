@@ -63,7 +63,7 @@ The kernel tree is aligned directly with Google's official Android Common Kernel
 - **BakaSU / ReSukiSU:** In-tree `KernelSU` submodule (`rt265/BakaSU`, merging upstream `Xeno761/BakaSU` `aphelion-main`) with `CONFIG_KSU_MULTI_MANAGER_SUPPORT=y`, dynamic UAPI 3–7 negotiation (including FinaSU UAPI 7 `GET_UID_POLICY_SNAPSHOT`, `GET_UID_POLICY_EVENT_FD`, and `CHECK_FASTBOOTD`), FinaSU helpers, modular `selinux_hide`, `module_blacklist`, and `preinit`.
 - **SUSFS v2.4.0 (`CONFIG_KSU_SUSFS=y`):** `SUS_PATH`, `SUS_MOUNT`, `SUS_KSTAT`, `SPOOF_UNAME`, `ENABLE_LOG`, `HIDE_KSU_SUSFS_SYMBOLS`, `SPOOF_CMDLINE_OR_BOOTCONFIG`, `OPEN_REDIRECT`, `SUS_MAP`, and `PRIORITY_UID_FILTER`.
 - **Manager certificates:** Built-in recognition for BakaSU/ReSukiSU, Official KernelSU, KernelSU-Next (official + alt/debug key), FinaSU (plus dynamic manager), SukiSU-Ultra, MilkSU, Wild KSU, and generic dynamic manager.
-- **NoMount, BBG & Re:Kernel:** NoMount v2.4.0 (`CONFIG_NOMOUNT=y`), Baseband-guard LSM (`CONFIG_BBG=y`, `baseband_guard` in `CONFIG_LSM`), and Re:Kernel 11.7 (`CONFIG_REKERNEL=y`, GenL v1, passive until a compatible client attaches).
+- **NoMount, BBG & Re:Kernel:** NoMount v2.4.1 (`CONFIG_NOMOUNT=y`), Baseband-guard LSM (`CONFIG_BBG=y`, `baseband_guard` in `CONFIG_LSM`), and Re:Kernel 11.7 (`CONFIG_REKERNEL=y`, GenL v1, passive until a compatible client attaches).
 - **Hardening:** `CONFIG_RANDOM_KMALLOC_CACHES=y` (16-way kmalloc cache randomization); `CONFIG_KASAN=y` + `CONFIG_KASAN_HW_TAGS=y` retained for GKI struct ABI parity with `kasan=off` on the cmdline.
 
 ### 4. Native MT6897 Stack, GPU & Touch
